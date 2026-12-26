@@ -211,15 +211,11 @@ def main() -> None:
         print(report(results, questions))
 
         if args.answers:
-            summaries = []
-            chain.config.use_query_expansion = False
-            for reranker in (False, True):
-                chain.config.use_reranker = reranker
-                chain.token_tracker.reset()
-                print(f"\n===== Answers, reranking {'on' if reranker else 'off'}")
-                summary = answer_all(chain, questions)
-                summaries.append(f"reranking {'on' if reranker else 'off'}: {summary}")
-            print("\n" + "\n".join([f"Answers by {config.llm_model}", *summaries]))
+            defaults = RAGConfig()
+            chain.config.use_query_expansion = defaults.use_query_expansion
+            chain.config.use_reranker = defaults.use_reranker
+            print(f"\nAnswers by {config.llm_model}")
+            print("\n" + answer_all(chain, questions))
 
 
 if __name__ == "__main__":

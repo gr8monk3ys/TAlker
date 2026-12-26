@@ -58,7 +58,9 @@ def rag_handler(llm_chain: Any) -> Handler:
 @dataclass
 class PostResult:
     draft: Draft
-    outcome: str  # "dry run", "posted", "already answered", "unsure" or "not reached"
+    # "dry run", "posted", "already answered", "unsure", "not reached"
+    # or "other course"
+    outcome: str
 
 
 class PiazzaBot:
@@ -242,15 +244,21 @@ class PiazzaBot:
         With ``dry_run``, or without PIAZZA_POST_ENABLED=true, it only reports
         what it would post.
         """
-        if dry_run or not posting_enabled():
-            return [PostResult(d, "dry run") for d in self.queue.list("approved")]
+        dry_run = dry_run or not posting_enabled()
         return [
             PostResult(draft, outcome)
             for draft in self.queue.list("approved")
-            if (outcome := self._post(draft)) is not None
+            if (outcome := self._post(draft, dry_run)) is not None
         ]
 
-    def _post(self, draft: Draft) -> str | None:
+    def _post(self, draft: Draft, dry_run: bool) -> str | None:
+        if draft.course_id != self.course_id:
+            # Post numbers start again in every course, so this one would land
+            # under a different question.
+            return "other course"
+        if dry_run:
+            return "dry run"
+
         try:
             post = self.network.get_post(draft.post_id)
         except Exception as e:

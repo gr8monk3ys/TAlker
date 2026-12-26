@@ -251,6 +251,20 @@ class TestPosting:
         assert bot.post_approved()[0].outcome == "not reached"
         assert len(queue.list("approved")) == 1
 
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_reply_approved_for_another_course_is_not_posted(
+        self, approved, queue, piazza, monkeypatch, dry_run
+    ):
+        """Post numbers start again in every course, so @1 exists here too."""
+        monkeypatch.setenv("PIAZZA_POST_ENABLED", "true")
+        monkeypatch.setenv("PIAZZA_COURSE_ID", "next_semester")
+
+        (result,) = Profile().bot(queue).post_approved(dry_run=dry_run)
+
+        assert result.outcome == "other course"
+        assert piazza.written == []
+        assert [d.id for d in queue.list("approved")] == [approved.id]
+
     def test_two_processes_send_one_reply(self, approved, queue):
         """Many claims at once, each on its own connection; one wins."""
         start = threading.Barrier(8)

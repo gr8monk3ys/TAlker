@@ -204,7 +204,7 @@ class TestRAGASEvaluator:
         """Test evaluator initialization."""
         from src.dashboard.evaluation import RAGASEvaluator
 
-        evaluator = RAGASEvaluator(model="gpt-4o-mini")
+        evaluator = RAGASEvaluator(model="gpt-6.2-sol")
 
         assert evaluator.llm is not None
         assert evaluator.faithfulness_prompt is not None

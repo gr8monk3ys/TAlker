@@ -54,8 +54,7 @@ def sample_text_files(temp_data_dir):
 
     # Create syllabus file
     syllabus = temp_data_dir / "syllabus.txt"
-    syllabus.write_text(
-        """
+    syllabus.write_text("""
 Course: Introduction to Machine Learning
 Instructor: Dr. Smith
 Office Hours: Tuesday 2-4 PM
@@ -66,14 +65,12 @@ Grading:
 - Final Exam: 40%
 
 Late Policy: 10% penalty per day
-"""
-    )
+""")
     files.append(syllabus)
 
     # Create lecture notes
     lecture = temp_data_dir / "lecture1.txt"
-    lecture.write_text(
-        """
+    lecture.write_text("""
 Lecture 1: Introduction to Machine Learning
 
 Machine learning is a field of artificial intelligence that uses
@@ -83,8 +80,7 @@ Key concepts:
 - Supervised learning
 - Unsupervised learning
 - Reinforcement learning
-"""
-    )
+""")
     files.append(lecture)
 
     return files
@@ -146,7 +142,7 @@ def rag_config():
 
     return RAGConfig(
         provider_config=ProviderConfig(
-            llm_model="gpt-4o-mini",
+            llm_model="gpt-6.2-sol",
             embedding_model="text-embedding-3-small",
         ),
         chunk_size=500,

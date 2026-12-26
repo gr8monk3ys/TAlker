@@ -120,7 +120,7 @@ class RAGConfig:
     similarity_threshold: float = 0.3
 
     # Query expansion
-    use_query_expansion: bool = True
+    use_query_expansion: bool = False
     num_expanded_queries: int = 3
 
     # Memory settings

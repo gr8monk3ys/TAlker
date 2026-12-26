@@ -302,6 +302,30 @@ class TestRAGASEvaluator:
         assert len(report.results) == 2
         assert report.metadata == {"test": True}
 
+    def test_failed_sample_is_left_out_not_given_a_score(self, mock_llm):
+        from src.dashboard.evaluation import EvaluationSample, RAGASEvaluator
+
+        good = MagicMock(content='{"score": 0.9}')
+        mock_llm.invoke.side_effect = [ConnectionError("down")] + [good] * 5
+        samples = [
+            EvaluationSample("Q1", "A1", ["C1"]),
+            EvaluationSample("Q2", "A2", ["C2"]),
+        ]
+
+        report = RAGASEvaluator().evaluate_batch(samples)
+
+        assert [s.question for s in report.samples] == ["Q2"]
+        assert report.average_scores.faithfulness == 0.9
+        assert report.metadata == {"failed_samples": 1}
+
+    def test_all_failing_raises(self, mock_llm):
+        from src.dashboard.evaluation import EvaluationSample, RAGASEvaluator
+
+        mock_llm.invoke.side_effect = ConnectionError("down")
+
+        with pytest.raises(ConnectionError):
+            RAGASEvaluator().evaluate_batch([EvaluationSample("Q", "A", ["C"])])
+
 
 class TestEvaluationPersistence:
     """Tests for saving and loading evaluation reports."""

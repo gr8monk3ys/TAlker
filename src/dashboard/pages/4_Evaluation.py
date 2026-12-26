@@ -1,10 +1,9 @@
 """
-RAGAS Evaluation Dashboard for measuring RAG system quality.
+Scores answers with a second model as the judge.
 """
 
 import json
 from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -14,7 +13,9 @@ from src.dashboard.evaluation import (
     RAGASEvaluator,
     RAGEvaluationPipeline,
 )
-from src.dashboard.llm import LlmChain
+from src.dashboard.providers import LLMProvider, get_models_by_provider
+from src.dashboard.ui import get_chain, require_login, show_usage
+from src.paths import DATA_DIR
 
 st.set_page_config(
     page_title="RAG Evaluation",
@@ -23,9 +24,12 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-st.title("📊 RAGAS Evaluation Dashboard")
+require_login()
+
+st.title("📊 Evaluation")
 st.markdown("""
-Evaluate your RAG system using RAGAS (Retrieval Augmented Generation Assessment) metrics:
+A second OpenAI model reads each question, the retrieved text and the answer, and
+scores them. The scores are that model's opinion, not a measurement:
 - **Faithfulness**: How factually consistent is the answer with the context?
 - **Answer Relevancy**: How relevant is the answer to the question?
 - **Context Precision**: Are relevant contexts ranked higher?
@@ -34,8 +38,7 @@ Evaluate your RAG system using RAGAS (Retrieval Augmented Generation Assessment)
 """)
 
 # Initialize components
-if "llm_chain" not in st.session_state:
-    st.session_state.llm_chain = LlmChain()
+chain = get_chain()
 
 if "evaluation_results" not in st.session_state:
     st.session_state.evaluation_results = None
@@ -46,7 +49,7 @@ with st.sidebar:
 
     eval_model = st.selectbox(
         "Evaluation Model",
-        ["gpt-4o-mini", "gpt-4o", "gpt-3.5-turbo"],
+        [m.name for m in get_models_by_provider(LLMProvider.OPENAI)],
         help="Model used for LLM-as-judge evaluation",
     )
 
@@ -56,8 +59,10 @@ with st.sidebar:
     if st.button("🚀 Run Quick Evaluation", type="primary"):
         with st.spinner("Running evaluation... This may take a few minutes."):
             try:
-                evaluator = RAGASEvaluator(model=eval_model)
-                pipeline = RAGEvaluationPipeline(st.session_state.llm_chain, evaluator)
+                evaluator = RAGASEvaluator(
+                    model=eval_model, tracker=chain.token_tracker
+                )
+                pipeline = RAGEvaluationPipeline(chain, evaluator)
 
                 # Default test questions
                 test_questions = [
@@ -77,7 +82,7 @@ with st.sidebar:
                 st.session_state.evaluation_results = report
 
                 # Save report
-                output_dir = Path("data/evaluations")
+                output_dir = DATA_DIR / "evaluations"
                 output_dir.mkdir(parents=True, exist_ok=True)
                 output_path = (
                     output_dir
@@ -87,8 +92,14 @@ with st.sidebar:
 
                 st.success(f"Evaluation complete! Report saved to {output_path}")
 
+                if failed := report.metadata.get("failed_samples"):
+                    st.warning(f"{failed} question(s) could not be scored.")
+
             except Exception as e:
                 st.error(f"Evaluation failed: {str(e)}")
+
+    st.markdown("### Usage")
+    show_usage(chain.token_tracker)
 
 # Main content
 tab1, tab2, tab3 = st.tabs(["📈 Results", "🔬 Custom Evaluation", "📜 History"])
@@ -124,7 +135,7 @@ with tab1:
                 )
             )
             fig.update_layout(height=300)
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig)
 
         # Individual metrics
         st.markdown("### Metric Breakdown")
@@ -142,12 +153,11 @@ with tab1:
             [col1, col2, col3, col4, col5], metrics, strict=False
         ):
             with col:
-                delta_color = "normal" if value >= 0.7 else "inverse"
                 st.metric(
                     name,
                     f"{value:.1%}",
                     delta=f"{'Good' if value >= 0.7 else 'Needs Work'}",
-                    delta_color=delta_color,
+                    delta_color="normal" if value >= 0.7 else "inverse",
                 )
 
         # Radar chart
@@ -197,7 +207,7 @@ with tab1:
             showlegend=True,
             height=400,
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig)
 
         # Per-question results
         st.markdown("### Per-Question Results")
@@ -230,7 +240,7 @@ with tab1:
                     return "background-color: #ffcccb"
             return ""
 
-        styled_df = df.style.applymap(
+        styled_df = df.style.map(
             color_score,
             subset=[
                 "Faithfulness",
@@ -251,7 +261,7 @@ with tab1:
             }
         )
 
-        st.dataframe(styled_df, use_container_width=True)
+        st.dataframe(styled_df)
 
     else:
         st.info("👈 Run an evaluation from the sidebar to see results")
@@ -275,10 +285,10 @@ with tab2:
         if custom_question:
             with st.spinner("Evaluating..."):
                 try:
-                    evaluator = RAGASEvaluator(model=eval_model)
-                    pipeline = RAGEvaluationPipeline(
-                        st.session_state.llm_chain, evaluator
+                    evaluator = RAGASEvaluator(
+                        model=eval_model, tracker=chain.token_tracker
                     )
+                    pipeline = RAGEvaluationPipeline(chain, evaluator)
 
                     # Create sample
                     sample = pipeline.create_sample_from_query(
@@ -322,7 +332,7 @@ with tab3:
     st.markdown("### Evaluation History")
 
     # Load historical evaluations
-    eval_dir = Path("data/evaluations")
+    eval_dir = DATA_DIR / "evaluations"
     if eval_dir.exists():
         eval_files = sorted(eval_dir.glob("evaluation_*.json"), reverse=True)
 
@@ -406,8 +416,6 @@ if st.session_state.evaluation_results:
         for rec in recommendations:
             st.warning(rec)
     else:
-        st.success(
-            "🎉 All metrics are above the 70% threshold! Your RAG system is performing well."
-        )
+        st.success("All scores are above 70%.")
 else:
-    st.info("Run an evaluation to get personalized recommendations")
+    st.info("Run an evaluation to get recommendations")

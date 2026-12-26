@@ -62,9 +62,9 @@ class Draft:
 class DraftQueue:
     """Drafts in a SQLite file, one per Piazza post."""
 
-    def __init__(self, path: Path = QUEUE_PATH):
-        self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
+    def __init__(self, path: Path | None = None):
+        self.path = path or QUEUE_PATH
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.execute(SCHEMA)
 

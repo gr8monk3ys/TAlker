@@ -1,0 +1,355 @@
+{
+  "model": "llama3.1:8b",
+  "expansions": {
+    "When are the instructor's office hours?": [
+      "What are the instructor's office hours?",
+      "What time are the instructor's office hours?",
+      "When are the instructor's office hours scheduled?"
+    ],
+    "I need help from a TA, where and when can I just show up?": [
+      "Where can I meet with a teaching assistant?",
+      "What are the locations and times when I can meet with a teaching assistant?",
+      "How do I find a teaching assistant's office hours?"
+    ],
+    "How much does the team project count towards the final grade?": [
+      "What percentage of the final grade is contributed by the team project?",
+      "How significant is the team project in determining the final grade?",
+      "What proportion of the final grade is allocated to the team project?"
+    ],
+    "My assignment will be two days overdue, what happens?": [
+      "What are the consequences of submitting an assignment late?",
+      "What happens if I miss the deadline for my assignment?",
+      "What are the penalties for submitting an assignment after the due date?"
+    ],
+    "Can I bring a cheat sheet to the test?": [
+      "Can I use a study aid during the test?",
+      "Is it permitted to bring a study guide to the test?",
+      "May I have a reference sheet during the test?"
+    ],
+    "I was sick on the day of the midterm, now what?": [
+      "What are the options for a student who was absent on the midterm due to illness?",
+      "What should I do if I was unable to take the midterm due to being sick?",
+      "How can I proceed if I missed the midterm because I was unwell?"
+    ],
+    "Is it ok to do the exercises together with a friend?": [
+      "Is it acceptable to do exercises with a friend?",
+      "Can I do the exercises with a friend?",
+      "Is it permissible to do the exercises in a group or with a partner?"
+    ],
+    "What is the difference between a natural key and a surrogate key?": [
+      "What are the key characteristics of a natural key versus a surrogate key?",
+      "How do natural keys and surrogate keys differ in database design?",
+      "What are the main distinctions between a natural key and a surrogate key in database management?"
+    ],
+    "What happens to the child rows when I delete the parent?": [
+      "What happens to child rows when a parent row is deleted?",
+      "What is the effect of deleting a parent row on its associated child rows?",
+      "What happens to child records when their parent record is deleted?"
+    ],
+    "Why does my filter price = NULL return no rows?": [
+      "Why does my query not return any rows when the filter price is NULL?",
+      "What conditions cause a query with a filter price of NULL to return no results?",
+      "How can I troubleshoot a query that returns no rows when filtering on a price of NULL?"
+    ],
+    "What do selection and projection do in relational algebra?": [
+      "What are the operations of selection and projection in relational algebra?",
+      "What is the purpose of selection and projection in relational algebra?",
+      "How do selection and projection operations function in relational algebra?"
+    ],
+    "How do I find customers who have never placed an order?": [
+      "How can I identify customers who have not made a purchase?",
+      "What is the process for locating customers with no order history?",
+      "Can I retrieve a list of customers who have never placed an order?"
+    ],
+    "My left join behaves like an inner join, what did I do wrong?": [
+      "What are the common mistakes that cause a left join to behave like an inner join?",
+      "Why is my left join not returning the expected results?",
+      "How can I troubleshoot a left join that is behaving like an inner join?"
+    ],
+    "What is a self-join?": [
+      "What are the characteristics of a self-join operation in SQL?",
+      "How does a self-join differ from a regular join in a database query?",
+      "What is the purpose and syntax of a self-join in a database management system?"
+    ],
+    "NOT IN gives me an empty result although there should be rows": [
+      "What is the cause of an empty result when using NOT IN in a query?",
+      "Why does NOT IN return no rows when it should?",
+      "Why is the result of NOT IN query empty when it should contain rows?"
+    ],
+    "How can I query a tree of parts with any number of levels?": [
+      "How can I perform recursive queries on a hierarchical tree structure?",
+      "What is the best approach to querying a tree data structure with multiple levels?",
+      "How can I write a query to traverse a tree of parts with any depth?"
+    ],
+    "What is the difference between WHERE and HAVING?": [
+      "What are the key distinctions between the WHERE and HAVING clauses in SQL?",
+      "How do the WHERE and HAVING clauses differ in their application and functionality?",
+      "What are the primary differences between the WHERE and HAVING clauses in a SQL query?"
+    ],
+    "Do empty phone numbers count when I count the column?": [
+      "What phone numbers should be included in the count of the column?",
+      "Should empty phone numbers be considered when counting the column?",
+      "How are empty phone numbers treated when counting the column?"
+    ],
+    "How do I get the top three products per category?": [
+      "What are the top three products per category?",
+      "What are the top three products in each category?",
+      "How can I retrieve the top three products for each category?"
+    ],
+    "How do RANK and DENSE_RANK treat ties?": [
+      "How do RANK and DENSE_RANK handle tied values?",
+      "What is the behavior of RANK and DENSE_RANK when there are duplicate values?",
+      "How do RANK and DENSE_RANK function when encountering tied rows?"
+    ],
+    "Why can't I use my column alias in the filter?": [
+      "Why can't I reference my column alias in the filter?",
+      "Can I use a column alias in the filter?",
+      "How do I reference a column alias in the filter?"
+    ],
+    "How do I store that a student takes many courses and a course has many students?": [
+      "What is the best way to model a many-to-many relationship between students and courses in a database?",
+      "How can I design a database schema to accommodate students taking multiple courses and courses having multiple students?",
+      "What data structure should I use to represent the relationship between students and courses where one student can take many courses and one course can have many students?"
+    ],
+    "What is third normal form?": [
+      "What are the characteristics of third normal form in database design?",
+      "What does third normal form mean in the context of relational databases?",
+      "What are the rules for achieving third normal form in a database schema?"
+    ],
+    "When is a decomposition lossless?": [
+      "When does a decomposition result in no data loss?",
+      "What conditions must be met for a decomposition to be lossless?",
+      "Under what circumstances is a decomposition considered lossless?"
+    ],
+    "Is it ever fine to keep duplicate data for speed?": [
+      "Is duplicate data ever acceptable for performance reasons?",
+      "Is it acceptable to store duplicate data for the sake of speed?",
+      "Does duplicating data ever improve query performance?"
+    ],
+    "How big is a page in PostgreSQL?": [
+      "What is the size limit of a page in PostgreSQL?",
+      "What is the default page size in PostgreSQL?",
+      "How does PostgreSQL define the size of a page?"
+    ],
+    "Where do really long texts go if they don't fit in the row?": [
+      "What happens to excessively long text content in a table or row?",
+      "Where are long texts stored if they exceed the row capacity?",
+      "How are texts handled when they exceed the row length limit?"
+    ],
+    "What is sequential flooding?": [
+      "What are the characteristics of sequential flooding?",
+      "What is the definition of sequential flooding?",
+      "How does sequential flooding differ from other types of flooding?"
+    ],
+    "Which layout is best for summing one column of a very wide table?": [
+      "What layout options are available for summing a single column in a large table?",
+      "What is the most suitable layout for aggregating data in a wide table?",
+      "How can I effectively display the sum of a single column in a very wide table?"
+    ],
+    "Will an index on last name and first name speed up searching by first name only?": [
+      "Will an index on last name and first name improve query performance when searching by first name only?",
+      "Does indexing last name and first name together accelerate search queries for first name only?",
+      "Will a composite index on last name and first name enhance search speed when searching by first name alone?"
+    ],
+    "How does a B+ tree grow in height?": [
+      "How does a B+ tree handle height increase?",
+      "What are the mechanisms for a B+ tree to expand in height?",
+      "How does a B+ tree manage its height during insertion operations?"
+    ],
+    "Why is my index ignored when I search for lower(email)?": [
+      "Why does my index not get searched when I use the lower(email) function in my query?",
+      "What happens when my index is ignored during a search for lower(email)?",
+      "Why is my index not being utilized when searching for lower(email) in my query?"
+    ],
+    "What is a covering index?": [
+      "What are the characteristics of a covering index?",
+      "What types of indexes are considered covering indexes?",
+      "What is the purpose of a covering index in database design?"
+    ],
+    "Is it bad to have too many indexes?": [
+      "Is having too many indexes detrimental to performance?",
+      "What are the implications of excessive indexing on database performance?",
+      "How does an excessive number of indexes impact query execution time?"
+    ],
+    "When is a hash join a good choice and when does it slow down?": [
+      "What are the scenarios where a hash join is preferred over other join methods?",
+      "Under what conditions does a hash join lead to performance degradation?",
+      "How does the choice of join method, specifically hash join, impact query performance?"
+    ],
+    "How can you sort a file that is bigger than RAM?": [
+      "How can you sort a large file that exceeds the available RAM?",
+      "What methods can be used to sort a file that is larger than the system's RAM?",
+      "How do you sort a file that is too big to fit in memory?"
+    ],
+    "The planner guesses far too few rows for city and zip, why?": [
+      "What are the possible reasons for the planner underestimating the number of rows required for city and zip fields?",
+      "Why is the planner not accurately estimating the number of rows needed for city and zip fields?",
+      "How can the planner be improved to more accurately guess the number of rows required for city and zip fields?"
+    ],
+    "What is the difference between EXPLAIN and EXPLAIN ANALYZE?": [
+      "What are the key differences between EXPLAIN and EXPLAIN ANALYZE statements?",
+      "How do EXPLAIN and EXPLAIN ANALYZE differ in their functionality and output?",
+      "What are the main distinctions between the EXPLAIN and EXPLAIN ANALYZE commands?"
+    ],
+    "What does atomicity mean?": [
+      "What is the definition of atomicity?",
+      "What does the term atomicity refer to?",
+      "What is meant by atomicity in a technical context?"
+    ],
+    "Two people edit the same value and one change disappears, what is that called?": [
+      "What is the term for a situation where two or more users edit the same data, resulting in one of the changes being lost?",
+      "When two users edit the same value, but one of the changes is overwritten, what is the name of this phenomenon?",
+      "What is the term for a data inconsistency that occurs when two users edit the same value, causing one of the changes to be lost?"
+    ],
+    "Which isolation level prevents write skew?": [
+      "What isolation level prevents write skew?",
+      "What isolation levels prevent write skew?",
+      "Isolation level preventing write skew?"
+    ],
+    "Why shouldn't I keep a transaction open while the user fills in a form?": [
+      "What are the implications of leaving a transaction open during form submission?",
+      "What are the potential issues with keeping a transaction open while a user is filling out a form?",
+      "How can keeping a transaction open during form submission impact application performance?"
+    ],
+    "Two sessions wait for each other forever, how does the database get out of it?": [
+      "What are the possible causes and resolutions for a deadlock scenario in the database where two sessions are stuck waiting for each other?",
+      "How does a database recover from a deadlock situation where two sessions are in an infinite wait loop?",
+      "What are the steps to resolve a database deadlock where two sessions are waiting for each other indefinitely?"
+    ],
+    "What is two-phase locking?": [
+      "What is two-phase locking in database systems?",
+      "What is the concept of two-phase locking in computer science?",
+      "How does two-phase locking work in database concurrency control?"
+    ],
+    "Can people still read a row while somebody is changing it?": [
+      "Can a row be read while it is being modified?",
+      "Can people read a row simultaneously with someone else changing it?",
+      "Can a row be accessed for reading while it is being updated?"
+    ],
+    "Why does my table keep getting bigger although I only update it?": [
+      "Why is my table growing in size despite only updating it?",
+      "What could be causing my table to increase in size when I'm only making updates?",
+      "Why is my table expanding unexpectedly after I make updates?"
+    ],
+    "What is write-ahead logging?": [
+      "What is the purpose of write-ahead logging in databases?",
+      "What does write-ahead logging entail in terms of database operations?",
+      "How does write-ahead logging work in database management systems?"
+    ],
+    "What are the three passes of ARIES?": [
+      "What are the three phases of ARIES?",
+      "What are the three stages of ARIES?",
+      "What are the three components of ARIES?"
+    ],
+    "I dropped the wrong table, how do I get back to one minute earlier?": [
+      "What tables were dropped and how can I recover them to a previous state?",
+      "How can I restore the database to a point in time one minute prior to the current state?",
+      "What steps can I take to recover from accidentally dropping the wrong table and revert to a previous database state?"
+    ],
+    "We have a second copy of the server, do we still need backups?": [
+      "Do we still require backups if we have a redundant server?",
+      "Is a backup still necessary if we have a duplicate server?",
+      "Do backups remain necessary with a second server in place?"
+    ],
+    "I posted a comment but after refreshing it is gone, why?": [
+      "Comment disappeared after refresh",
+      "Comment gone after page reload",
+      "Comment vanished after browser refresh"
+    ],
+    "What is a hot spot in range partitioning?": [
+      "What are hot spots in range partitioning?",
+      "What do hot spots refer to in the context of range partitioning?",
+      "How are hot spots defined in range partitioning?"
+    ],
+    "What happens if the machine in charge dies in the middle of a two-phase commit?": [
+      "What are the consequences of a machine failure during a two-phase commit operation?",
+      "What happens to the transaction if the primary machine involved in a two-phase commit fails?",
+      "What is the outcome of a machine crash during a two-phase commit process?"
+    ],
+    "What does the CAP theorem say?": [
+      "What are the key statements of the CAP theorem?",
+      "What does the CAP theorem state in terms of consistency, availability, and partition tolerance?",
+      "What are the implications of the CAP theorem for distributed system design?"
+    ],
+    "How do I stop hackers from typing SQL into my login form?": [
+      "How can I prevent SQL injection attacks on my login form?",
+      "What measures can I take to prevent hackers from injecting SQL code into my login form?",
+      "How do I protect my login form from SQL injection attacks by malicious users?"
+    ],
+    "What's the right way to save user passwords?": [
+      "What is the best practice for storing user passwords securely?",
+      "How should user passwords be handled and stored to prevent unauthorized access?",
+      "What are the guidelines for securely storing and managing user passwords?"
+    ],
+    "When is the project proposal due?": [
+      "What is the deadline for submitting the project proposal?",
+      "What is the due date for the project proposal submission?",
+      "When is the project proposal submission deadline?"
+    ],
+    "One of my teammates did nothing, will that hurt my grade?": [
+      "What impact will a teammate's lack of contribution have on my grade?",
+      "Will a teammate's inactivity affect my academic performance?",
+      "How will my grade be affected if a teammate does not contribute?"
+    ],
+    "What is the capital of Australia?": [
+      "What is the capital city of Australia?",
+      "What is the capital located in Australia?",
+      "What city serves as the capital of Australia?"
+    ],
+    "How do I install Docker on Windows?": [
+      "How to install Docker on Windows",
+      "Installing Docker on Windows: a step-by-step guide",
+      "What are the steps to install Docker on Windows?"
+    ],
+    "Who is the dean of the faculty?": [
+      "Who is the current dean of the faculty?",
+      "What is the name of the dean of the faculty?",
+      "Who serves as the dean of the faculty?"
+    ],
+    "What is the wifi password in Hall B?": [
+      "What is the WiFi password for Hall B?",
+      "What is the WiFi network password in Hall B?",
+      "What is the WiFi password for the Hall B area?"
+    ],
+    "How does the MapReduce shuffle phase work?": [
+      "What is the process of the MapReduce shuffle phase?",
+      "How does the MapReduce shuffle phase operate?",
+      "What happens during the MapReduce shuffle phase?"
+    ],
+    "What is a Bloom filter?": [
+      "What are the characteristics of a Bloom filter?",
+      "How does a Bloom filter work?",
+      "What is the purpose of a Bloom filter in data storage?"
+    ],
+    "Can I take this course pass/fail?": [
+      "Can I opt for a pass/fail grading in this course?",
+      "Is this course available for pass/fail grading?",
+      "Can I take this course on a pass/fail basis?"
+    ],
+    "How do I train a neural network?": [
+      "How can I train a neural network?",
+      "What is the process for training a neural network?",
+      "What steps are involved in training a neural network?"
+    ],
+    "What is the tuition fee for international students?": [
+      "What are the tuition fees for international students?",
+      "What is the cost of tuition for international students?",
+      "How much does it cost for international students to attend this institution?"
+    ],
+    "How do I write a trigger in MySQL?": [
+      "How to create a trigger in MySQL?",
+      "What is the syntax for a MySQL trigger?",
+      "How to define a trigger in MySQL?"
+    ],
+    "Which cafeteria is open on weekends?": [
+      "What cafeterias are open on weekends?",
+      "Which cafeterias are available on Saturday and Sunday?",
+      "What are the weekend hours for the campus cafeterias?"
+    ],
+    "What does the MongoDB aggregation pipeline do?": [
+      "What is the purpose of the MongoDB aggregation pipeline?",
+      "What are the functions of the MongoDB aggregation pipeline?",
+      "How does the MongoDB aggregation pipeline process data?"
+    ]
+  }
+}

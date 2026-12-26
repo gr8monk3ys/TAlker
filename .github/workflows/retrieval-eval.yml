@@ -1,6 +1,6 @@
 name: retrieval-eval
 
-# Measures retrieval with real local models. Slow (about half an hour), so it
+# Measures retrieval with real local models. Slow (up to an hour), so it
 # runs only when the measurement itself changes.
 on:
   pull_request:
@@ -52,7 +52,4 @@ jobs:
           curl -sf http://localhost:11434/api/pull -d "{\"model\": \"$LLM_MODEL\", \"stream\": false}"
 
       - name: Measure
-        run: |
-          poetry run python -m eval.retrieval --write-expansions --answers 15
-          echo "----- expansions.json"
-          cat eval/expansions.json
+        run: poetry run python -m eval.retrieval --answers

@@ -6,9 +6,8 @@ The steps for one question, in order:
 1. Rewrite a follow-up into a question that stands on its own.
 2. Expand it into several phrasings (optional).
 3. Search the index with each phrasing, by keyword (BM25) and by meaning.
-4. Rerank what came back with a cross-encoder (optional) and drop what is
-   not relevant.
-5. Generate the answer from what is left, or say it is not in the material.
+4. Rerank what came back with a cross-encoder (optional).
+5. Generate the answer from the best chunks, or say it is not in the material.
 """
 
 import glob
@@ -96,6 +95,11 @@ Helpful Answer:"""
 )
 
 
+def _env_switch(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    return value.lower() == "true" if value else default
+
+
 @dataclass
 class RAGConfig:
     """Configuration for RAG pipeline."""
@@ -106,8 +110,9 @@ class RAGConfig:
     # Reranker settings
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     use_reranker: bool = True
-    # Reranked chunks scoring below this (0 to 1) count as not relevant.
-    min_rerank_score: float = 0.01
+    # Drop reranked chunks scoring below this (0 to 1). Off: the scores of good
+    # chunks for loosely worded questions overlap with those of unrelated ones.
+    min_rerank_score: float = 0.0
 
     # Chunking settings
     chunk_size: int = 1000
@@ -143,6 +148,10 @@ class RAGConfig:
             bm25_weight=float(os.getenv("BM25_WEIGHT") or cls.bm25_weight),
             similarity_threshold=float(
                 os.getenv("SIMILARITY_THRESHOLD") or cls.similarity_threshold
+            ),
+            use_reranker=_env_switch("USE_RERANKER", cls.use_reranker),
+            use_query_expansion=_env_switch(
+                "USE_QUERY_EXPANSION", cls.use_query_expansion
             ),
         )
 
@@ -218,7 +227,9 @@ def fuse_rankings(
     for weight, ranked in rankings:
         for rank, doc in enumerate(ranked, start=1):
             key = doc.metadata["chunk_id"]
-            documents.setdefault(key, doc)
+            # Prefer the copy that carries a similarity score.
+            if key not in documents or "relevance_score" in doc.metadata:
+                documents[key] = doc
             scores[key] = scores.get(key, 0.0) + weight / (k + rank)
     return [documents[key] for key in sorted(scores, key=scores.__getitem__)[::-1]]
 
@@ -580,14 +591,16 @@ Alternative questions:"""
     def _rerank_documents(
         self, query: str, documents: list[Document]
     ) -> list[Document]:
-        """Order by cross-encoder score, drop the irrelevant, keep the best."""
+        """Order by cross-encoder score and keep the best."""
         if not documents or self.reranker is None:
             return documents[: self.config.final_k]
 
         from torch.nn import Sigmoid
 
         scores = self.reranker.predict(
-            [[query, doc.page_content] for doc in documents], activation_fn=Sigmoid()
+            [[query, doc.page_content] for doc in documents],
+            activation_fn=Sigmoid(),
+            show_progress_bar=False,
         )
         for doc, score in zip(documents, scores, strict=True):
             doc.metadata["relevance_score"] = float(score)

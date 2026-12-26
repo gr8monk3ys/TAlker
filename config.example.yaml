@@ -1,15 +1,14 @@
+# Copy to config.yaml, then change the password and the cookie key.
+# A plain password works; a bcrypt hash is better.
 credentials:
   usernames:
     gr8monk3ys:
       email: admin@example.com
       name: Admin User
-      password: abc123  # This should be hashed in the actual config.yaml
+      password: abc123
 
 cookie:
   expiry_days: 30
+  # Signs the login cookie. Anybody who knows it can sign in: use a long random value.
   key: random_signature_key
   name: random_cookie_name
-
-preauthorized:
-  emails:
-    - admin@example.com

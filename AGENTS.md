@@ -42,9 +42,9 @@ coverage enabled by default).
 ## Known-good pins
 
 Python is constrained to `>=3.10,<3.13` (not `<4.0`). The ML dependency
-stack (`unstructured`, `chromadb`, `sentence-transformers`, `fastembed`)
+stack (`unstructured`, `chromadb`, `sentence-transformers`)
 does not yet support Python 3.13+, so declaring a wider range makes the
-Poetry resolver try to satisfy versions of `unstructured`/`fastembed` for
+Poetry resolver try to satisfy versions of `unstructured` for
 3.13 that don't exist, and resolution fails outright.
 
 The LangChain stack is on the **1.x line** (`langchain`, `langchain-core`,
@@ -60,18 +60,24 @@ PDF handling uses `pypdf`, the maintained successor of `PyPDF2`. The old
 `PyPDF2` package is unmaintained and its last release carries an unfixed
 CVE — don't reintroduce it.
 
-## Known gaps (not covered by `make test`, tracked separately)
+## Before a pull request
 
-`make check` (`black --check`, `ruff check`, `mypy`) does **not** currently
-pass across the full `src/` tree — most files predate any enforcement of
-this and were never formatted/linted against the checked-in config. This is
-pre-existing and out of scope for incremental feature/bugfix PRs; please
-don't bundle a repo-wide reformat into an unrelated change. If you touch a
-file, it's good practice to leave the parts you touched black/ruff-clean
-(as this PR does for `tests/conftest.py`, `tests/test_llm.py`, and
-`tests/test_providers.py`), but a full-repo formatting pass should be its
-own PR so it doesn't drown out real diffs.
+`make check` (black, ruff, mypy over `src/` and `eval/`) and `make test` both
+pass, and CI runs both on Python 3.10, 3.11 and 3.12 (`.github/workflows/tests.yml`).
 
-`mypy src/dashboard/llm.py src/dashboard/evaluation.py` also has
-pre-existing type errors (mostly `Optional`/`None`-typed attributes that
-are later assigned real objects). Same caveat applies.
+## Tests
+
+- Tests need no key and no network. `tests/stub_llm.py` answers in each
+  provider's wire format and `tests/stub_piazza.py` stands in for Piazza, so the
+  real client libraries run. Prefer them over mocking our own classes.
+- Never point a test or a script at real Piazza.
+- To click through the app without a key: `python -m tests.stub_llm` prints the
+  variables to export, then `make run`.
+
+## Rules the code keeps
+
+- `PiazzaBot.post_approved` is the only code that writes to Piazza, it sends only
+  approved drafts, and a draft that may have been sent is never sent again.
+- An unknown price or token count is `None`, shown as "unknown", never zero.
+- Every Streamlit page calls `require_login()` first.
+- Retrieval settings change only with a measurement: `make eval-retrieval`.

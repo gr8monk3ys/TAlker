@@ -5,8 +5,10 @@ model behind the HTTP API is a stub (tests/stub_llm.py), and the cross-encoder
 is a word-overlap stand-in because its weights are a download.
 """
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from matplotlib.backends.backend_pdf import PdfPages
 
 from src.dashboard.llm import NOT_FOUND, LlmChain, RAGConfig
 from src.dashboard.providers import ProviderConfig
@@ -91,6 +93,29 @@ class TestAnswering:
         make_chain(course).get_structured_response("When are office hours?")
 
         assert "room 204" in stub.prompts()[-1]
+
+    def test_source_found_both_ways_keeps_its_similarity(self, stub, course):
+        response = make_chain(course).get_structured_response("When are office hours?")
+
+        assert response.sources[0].relevance_score > 0.15
+        assert response.confidence > 0.15
+
+    def test_pdf_source_names_the_page(self, stub, course):
+        plt.rcParams["pdf.fonttype"] = 42
+        with PdfPages(course / "slides.pdf") as pdf:
+            for text in ("Welcome everybody", "Pruning removes branches"):
+                figure = plt.figure()
+                figure.text(0.1, 0.5, text)
+                pdf.savefig(figure)
+                plt.close(figure)
+
+        response = make_chain(course).get_structured_response("What is pruning?")
+
+        assert "Pruning removes branches" in response.answer
+        assert (response.sources[0].source, response.sources[0].page) == (
+            "slides.pdf",
+            2,
+        )
 
     def test_follow_up_uses_the_earlier_question(self, stub, course):
         chain = make_chain(course)
@@ -184,7 +209,7 @@ class TestOrder:
         assert "Late homework" in stub.prompts()[-1]
         assert "room 204" not in stub.prompts()[-1]
 
-    def test_reranker_can_reject_everything(self, stub, course, monkeypatch):
+    def test_rerank_cutoff_can_reject_everything(self, stub, course, monkeypatch):
         class RejectsAll(OverlapCrossEncoder):
             def predict(self, pairs, **kwargs):
                 return np.zeros(len(pairs))
@@ -192,7 +217,7 @@ class TestOrder:
         monkeypatch.setattr(
             "sentence_transformers.CrossEncoder", lambda *a, **k: RejectsAll()
         )
-        chain = make_chain(course, use_reranker=True)
+        chain = make_chain(course, use_reranker=True, min_rerank_score=0.01)
 
         assert not chain.get_structured_response("When are office hours?").found
 
@@ -337,6 +362,8 @@ class TestSettingsFromEnvironment:
             "FINAL_K": "2",
             "BM25_WEIGHT": "0.5",
             "SIMILARITY_THRESHOLD": "0.2",
+            "USE_RERANKER": "false",
+            "USE_QUERY_EXPANSION": "true",
         }.items():
             monkeypatch.setenv(name, value)
 
@@ -349,3 +376,4 @@ class TestSettingsFromEnvironment:
         assert (config.initial_k, config.final_k) == (9, 2)
         assert (config.bm25_weight, config.semantic_weight) == (0.5, 0.5)
         assert config.similarity_threshold == 0.2
+        assert (config.use_reranker, config.use_query_expansion) == (False, True)

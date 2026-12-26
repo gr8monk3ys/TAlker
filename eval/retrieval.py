@@ -10,7 +10,7 @@ eval/expansions.json and the measurement can be repeated without one:
 
     python -m eval.retrieval                        measure
     python -m eval.retrieval --write-expansions     ask LLM_MODEL again first
-    python -m eval.retrieval --answers 12           also answer some questions
+    python -m eval.retrieval --answers              also have LLM_MODEL answer
 """
 
 import argparse
@@ -27,6 +27,7 @@ HERE = Path(__file__).parent
 EXPANSIONS = HERE / "expansions.json"
 EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 KS = (1, 3, 5)
+CUTOFFS = (0.0001, 0.001, 0.01, 0.1)
 
 
 class SavedExpansions(LlmChain):
@@ -58,37 +59,40 @@ def summarize(ranks: list[int | None]) -> dict[str, float]:
 
 def measure(chain: LlmChain, questions: list[dict]) -> dict[str, dict]:
     results = {}
-    for expansion, reranker in ((0, 0), (1, 0), (0, 1), (1, 1)):
-        chain.config.use_query_expansion = bool(expansion)
-        chain.config.use_reranker = bool(reranker)
+    for name, expansion, reranker in (
+        ("neither", False, False),
+        ("expansion", True, False),
+        ("reranking", False, True),
+        ("both", True, True),
+    ):
+        chain.config.use_query_expansion = expansion
+        chain.config.use_reranker = reranker
         if reranker and chain.reranker is None:
             raise RuntimeError("The reranker could not be loaded")
 
         ranks: dict[str, int | None] = {}
-        silent = 0
-        seconds = 0.0
+        # Score of the evidence chunk, or of the best chunk if there is none.
+        scores: dict[str, float | None] = {}
+        start = time.perf_counter()
         for item in questions:
-            start = time.perf_counter()
-            documents = chain.retrieve(item["question"])
-            seconds += time.perf_counter() - start
+            question = item["question"]
+            documents = chain.retrieve(question)
+            rank = 1 if documents else None
             if item["evidence"]:
-                ranks[item["question"]] = rank_of(item["evidence"], documents)
-            else:
-                silent += not documents
-        name = {0: "neither", 1: "expansion", 2: "reranking", 3: "both"}[
-            expansion + 2 * reranker
-        ]
+                rank = ranks[question] = rank_of(item["evidence"], documents)
+            scores[question] = (
+                documents[rank - 1].metadata.get("relevance_score") if rank else None
+            )
         results[name] = {
             "ranks": ranks,
-            "unanswerable_with_no_result": silent,
-            "ms_per_question": 1000 * seconds / len(questions),
+            "scores": scores,
+            "ms": 1000 * (time.perf_counter() - start) / len(questions),
         }
     return results
 
 
 def report(results: dict[str, dict], questions: list[dict]) -> str:
     styles = {q["question"]: q["style"] for q in questions if q["evidence"]}
-    unanswerable = len(questions) - len(styles)
     lines = [
         "| steps | questions | hit@1 | hit@3 | hit@5 | MRR |",
         "|---|---|---|---|---|---|",
@@ -117,15 +121,22 @@ def report(results: dict[str, dict], questions: list[dict]) -> str:
             worse += new > old
         lines.append(f"- {name}: {better} ranked higher, {worse} ranked lower")
 
-    lines += ["", "Other counts:", ""]
-    for name, result in results.items():
-        lost = sum(rank is None for rank in result["ranks"].values())
-        lines.append(
-            f"- {name}: {result['unanswerable_with_no_result']} of {unanswerable} "
-            f"unanswerable questions returned nothing; {lost} answerable ones "
-            f"missed; {result['ms_per_question']:.0f} ms per question"
-            + (" without the model call" if name in ("expansion", "both") else "")
-        )
+    lines += ["", "Time per question, without the expansion's model call:", ""]
+    lines += [f"- {name}: {result['ms']:.0f} ms" for name, result in results.items()]
+
+    scores = results["reranking"]["scores"]
+    none = [scores[q["question"]] or 0 for q in questions if not q["evidence"]]
+    lines += [
+        "",
+        "If chunks below a reranker score were dropped:",
+        "",
+        "| score | answerable questions losing their chunk | unanswerable left empty |",
+        "|---|---|---|",
+    ]
+    for cutoff in CUTOFFS:
+        lost = sum(s is not None and s < cutoff for q, s in scores.items() if q in base)
+        empty = sum(score < cutoff for score in none)
+        lines.append(f"| {cutoff} | {lost} of {len(base)} | {empty} of {len(none)} |")
     return "\n".join(lines)
 
 
@@ -140,20 +151,29 @@ def write_expansions(chain: LlmChain, questions: list[dict]) -> None:
     EXPANSIONS.write_text(json.dumps(body, indent=2, ensure_ascii=False) + "\n")
 
 
-def show_answers(chain: LlmChain, questions: list[dict], count: int) -> None:
-    """Every fifth answerable question, then as many unanswerable as fit."""
-    answerable = [q for q in questions if q["evidence"]][::5]
-    other = [q for q in questions if not q["evidence"]]
-    for item in [*answerable[: count - count // 3], *other[: count // 3]]:
-        start = time.perf_counter()
+def answer_all(chain: LlmChain, questions: list[dict]) -> str:
+    """Print every answer, and count the refusals."""
+    counts = {"answered": 0, "refused with the evidence": 0, "refused without it": 0}
+    refused_other = other = 0
+    for item in questions:
+        documents: list[Document] = chain.retrieve(item["question"])
         response = chain.answer_once(item["question"])
-        print(
-            f"\nQ ({item['style']}): {item['question']}\n"
-            f"A: {response.answer}\n"
-            f"expected in: {item['file']}; "
-            f"sources: {[s.source for s in response.sources]}; "
-            f"{response.tokens_used} tokens; {time.perf_counter() - start:.0f} s"
-        )
+        print(f"\nQ ({item['style']}): {item['question']}\nA: {response.answer}")
+        if not item["evidence"]:
+            other += 1
+            refused_other += not response.found
+        elif response.found:
+            counts["answered"] += 1
+        elif rank_of(item["evidence"], documents):
+            counts["refused with the evidence"] += 1
+        else:
+            counts["refused without it"] += 1
+    usage = chain.token_tracker.get_summary()
+    return (
+        f"Answerable: {counts}. Unanswerable: {refused_other} of {other} refused. "
+        f"{usage['total_calls']} calls, {usage['total_tokens']} tokens, "
+        f"{usage['calls_without_tokens']} calls without a token count."
+    )
 
 
 def main() -> None:
@@ -161,7 +181,7 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--write-expansions", action="store_true")
-    parser.add_argument("--answers", type=int, default=0, metavar="N")
+    parser.add_argument("--answers", action="store_true")
     args = parser.parse_args()
 
     questions = json.loads((HERE / "questions.json").read_text())
@@ -191,10 +211,15 @@ def main() -> None:
         print(report(results, questions))
 
         if args.answers:
-            defaults = RAGConfig()
-            chain.config.use_query_expansion = defaults.use_query_expansion
-            chain.config.use_reranker = defaults.use_reranker
-            show_answers(chain, questions, args.answers)
+            summaries = []
+            chain.config.use_query_expansion = False
+            for reranker in (False, True):
+                chain.config.use_reranker = reranker
+                chain.token_tracker.reset()
+                print(f"\n===== Answers, reranking {'on' if reranker else 'off'}")
+                summary = answer_all(chain, questions)
+                summaries.append(f"reranking {'on' if reranker else 'off'}: {summary}")
+            print("\n" + "\n".join([f"Answers by {config.llm_model}", *summaries]))
 
 
 if __name__ == "__main__":

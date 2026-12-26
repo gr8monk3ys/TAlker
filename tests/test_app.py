@@ -41,7 +41,7 @@ def course(tmp_path, monkeypatch):
     monkeypatch.setenv("CHUNK_OVERLAP", "0")
     monkeypatch.delenv("PIAZZA_POST_ENABLED", raising=False)
     # Its weights are a download; the pipeline tests cover reranking.
-    monkeypatch.setattr("src.dashboard.llm.RAGConfig.use_reranker", False)
+    monkeypatch.setenv("USE_RERANKER", "false")
     st.cache_data.clear()
     return data
 

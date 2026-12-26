@@ -532,8 +532,8 @@ class LlmChain:
             rankings.append((self.config.bm25_weight, self._keyword_search(query)))
             rankings.append((self.config.semantic_weight, self._semantic_search(query)))
 
-        # Keyword search always finds some shared word. Without a reranker to
-        # judge its hits, the semantic threshold decides if anything is relevant.
+        # Keyword search nearly always finds some shared word. Without a reranker
+        # to push such chunks down, the semantic threshold decides.
         if self.reranker is None and not any(docs for _, docs in rankings[1::2]):
             return []
 

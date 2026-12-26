@@ -1,12 +1,8 @@
 name: retrieval-eval
 
-# Measures retrieval with real local models. Slow (up to an hour), so it
-# runs only when the measurement itself changes.
+# Measures retrieval with real local models, then has one answer every test
+# question. Takes well over an hour without a GPU, so it is started by hand.
 on:
-  pull_request:
-    paths:
-      - "eval/**"
-      - ".github/workflows/retrieval-eval.yml"
   workflow_dispatch:
 
 permissions: read-all
@@ -18,7 +14,7 @@ concurrency:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     services:
       ollama:
         image: ollama/ollama:latest

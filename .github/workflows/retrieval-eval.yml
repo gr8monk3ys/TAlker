@@ -1,0 +1,58 @@
+name: retrieval-eval
+
+# Measures retrieval with real local models. Slow (about half an hour), so it
+# runs only when the measurement itself changes.
+on:
+  pull_request:
+    paths:
+      - "eval/**"
+      - ".github/workflows/retrieval-eval.yml"
+  workflow_dispatch:
+
+permissions: read-all
+
+concurrency:
+  group: retrieval-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      ollama:
+        image: ollama/ollama:latest
+        ports:
+          - 11434:11434
+    env:
+      LLM_MODEL: llama3.1:8b
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup
+          df -h /
+
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Setup Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: "3.11"
+
+      - name: Install
+        run: |
+          pip install poetry
+          poetry install --no-interaction
+
+      - name: Pull the language model
+        run: |
+          curl -sf http://localhost:11434/api/version
+          curl -sf http://localhost:11434/api/pull -d "{\"model\": \"$LLM_MODEL\", \"stream\": false}"
+
+      - name: Measure
+        run: |
+          poetry run python -m eval.retrieval --write-expansions --answers 15
+          echo "----- expansions.json"
+          cat eval/expansions.json

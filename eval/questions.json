@@ -1,0 +1,422 @@
+[
+  {
+    "question": "When are the instructor's office hours?",
+    "style": "direct",
+    "file": "00-syllabus.md",
+    "evidence": "Tuesday 15:00 to 16:30 in room 412"
+  },
+  {
+    "question": "I need help from a TA, where and when can I just show up?",
+    "style": "paraphrase",
+    "file": "00-syllabus.md",
+    "evidence": "Thursday 17:00 to 19:00 in the library annex"
+  },
+  {
+    "question": "How much does the team project count towards the final grade?",
+    "style": "direct",
+    "file": "00-syllabus.md",
+    "evidence": "the team project (25%)"
+  },
+  {
+    "question": "My assignment will be two days overdue, what happens?",
+    "style": "paraphrase",
+    "file": "00-syllabus.md",
+    "evidence": "up to 48 hours late with a penalty"
+  },
+  {
+    "question": "Can I bring a cheat sheet to the test?",
+    "style": "paraphrase",
+    "file": "00-syllabus.md",
+    "evidence": "one handwritten sheet of notes"
+  },
+  {
+    "question": "I was sick on the day of the midterm, now what?",
+    "style": "paraphrase",
+    "file": "00-syllabus.md",
+    "evidence": "only with a doctor's note"
+  },
+  {
+    "question": "Is it ok to do the exercises together with a friend?",
+    "style": "paraphrase",
+    "file": "00-syllabus.md",
+    "evidence": "each person writes the queries and explanations alone"
+  },
+  {
+    "question": "What is the difference between a natural key and a surrogate key?",
+    "style": "direct",
+    "file": "01-relational-model.md",
+    "evidence": "a surrogate key is a number the system makes up"
+  },
+  {
+    "question": "What happens to the child rows when I delete the parent?",
+    "style": "paraphrase",
+    "file": "01-relational-model.md",
+    "evidence": "CASCADE removes the dependent rows too"
+  },
+  {
+    "question": "Why does my filter price = NULL return no rows?",
+    "style": "paraphrase",
+    "file": "01-relational-model.md",
+    "evidence": "never matches a row"
+  },
+  {
+    "question": "What do selection and projection do in relational algebra?",
+    "style": "direct",
+    "file": "01-relational-model.md",
+    "evidence": "Selection keeps the rows that satisfy a condition"
+  },
+  {
+    "question": "How do I find customers who have never placed an order?",
+    "style": "paraphrase",
+    "file": "02-joins.md",
+    "evidence": "keep the rows where the right-hand key is NULL"
+  },
+  {
+    "question": "My left join behaves like an inner join, what did I do wrong?",
+    "style": "paraphrase",
+    "file": "02-joins.md",
+    "evidence": "quietly turns into an inner join"
+  },
+  {
+    "question": "What is a self-join?",
+    "style": "direct",
+    "file": "02-joins.md",
+    "evidence": "A self-join uses the same table twice"
+  },
+  {
+    "question": "NOT IN gives me an empty result although there should be rows",
+    "style": "paraphrase",
+    "file": "02-joins.md",
+    "evidence": "contains a single NULL"
+  },
+  {
+    "question": "How can I query a tree of parts with any number of levels?",
+    "style": "paraphrase",
+    "file": "02-joins.md",
+    "evidence": "can walk a hierarchy of unknown depth"
+  },
+  {
+    "question": "What is the difference between WHERE and HAVING?",
+    "style": "direct",
+    "file": "03-aggregation.md",
+    "evidence": "HAVING filters the groups afterwards"
+  },
+  {
+    "question": "Do empty phone numbers count when I count the column?",
+    "style": "paraphrase",
+    "file": "03-aggregation.md",
+    "evidence": "counts only the rows in which the phone number is not NULL"
+  },
+  {
+    "question": "How do I get the top three products per category?",
+    "style": "paraphrase",
+    "file": "03-aggregation.md",
+    "evidence": "To keep the best three products in every category"
+  },
+  {
+    "question": "How do RANK and DENSE_RANK treat ties?",
+    "style": "direct",
+    "file": "03-aggregation.md",
+    "evidence": "DENSE_RANK does not skip"
+  },
+  {
+    "question": "Why can't I use my column alias in the filter?",
+    "style": "paraphrase",
+    "file": "03-aggregation.md",
+    "evidence": "cannot be used in the WHERE clause"
+  },
+  {
+    "question": "How do I store that a student takes many courses and a course has many students?",
+    "style": "paraphrase",
+    "file": "04-normalization.md",
+    "evidence": "called a junction table"
+  },
+  {
+    "question": "What is third normal form?",
+    "style": "direct",
+    "file": "04-normalization.md",
+    "evidence": "no column depends on another column that is not a key"
+  },
+  {
+    "question": "When is a decomposition lossless?",
+    "style": "direct",
+    "file": "04-normalization.md",
+    "evidence": "are a key of at least one of them"
+  },
+  {
+    "question": "Is it ever fine to keep duplicate data for speed?",
+    "style": "paraphrase",
+    "file": "04-normalization.md",
+    "evidence": "Denormalize only after measuring"
+  },
+  {
+    "question": "How big is a page in PostgreSQL?",
+    "style": "direct",
+    "file": "05-storage.md",
+    "evidence": "8 kilobytes each in PostgreSQL"
+  },
+  {
+    "question": "Where do really long texts go if they don't fit in the row?",
+    "style": "paraphrase",
+    "file": "05-storage.md",
+    "evidence": "cuts it into chunks in a side table"
+  },
+  {
+    "question": "What is sequential flooding?",
+    "style": "direct",
+    "file": "05-storage.md",
+    "evidence": "This is called sequential flooding"
+  },
+  {
+    "question": "Which layout is best for summing one column of a very wide table?",
+    "style": "paraphrase",
+    "file": "05-storage.md",
+    "evidence": "reads only a fiftieth of the data"
+  },
+  {
+    "question": "Will an index on last name and first name speed up searching by first name only?",
+    "style": "paraphrase",
+    "file": "06-indexes.md",
+    "evidence": "but not a first name on its own"
+  },
+  {
+    "question": "How does a B+ tree grow in height?",
+    "style": "direct",
+    "file": "06-indexes.md",
+    "evidence": "the tree becomes one level taller"
+  },
+  {
+    "question": "Why is my index ignored when I search for lower(email)?",
+    "style": "paraphrase",
+    "file": "06-indexes.md",
+    "evidence": "create an index on the expression instead"
+  },
+  {
+    "question": "What is a covering index?",
+    "style": "direct",
+    "file": "06-indexes.md",
+    "evidence": "the table does not have to be visited at all"
+  },
+  {
+    "question": "Is it bad to have too many indexes?",
+    "style": "paraphrase",
+    "file": "06-indexes.md",
+    "evidence": "Unused indexes are pure cost"
+  },
+  {
+    "question": "When is a hash join a good choice and when does it slow down?",
+    "style": "direct",
+    "file": "07-query-processing.md",
+    "evidence": "builds a hash table on the smaller input"
+  },
+  {
+    "question": "How can you sort a file that is bigger than RAM?",
+    "style": "paraphrase",
+    "file": "07-query-processing.md",
+    "evidence": "writes it out as a run"
+  },
+  {
+    "question": "The planner guesses far too few rows for city and zip, why?",
+    "style": "paraphrase",
+    "file": "07-query-processing.md",
+    "evidence": "treats conditions on different columns as independent"
+  },
+  {
+    "question": "What is the difference between EXPLAIN and EXPLAIN ANALYZE?",
+    "style": "direct",
+    "file": "07-query-processing.md",
+    "evidence": "shows estimated and real row counts side by side"
+  },
+  {
+    "question": "What does atomicity mean?",
+    "style": "direct",
+    "file": "08-transactions.md",
+    "evidence": "either all changes of a transaction happen or none do"
+  },
+  {
+    "question": "Two people edit the same value and one change disappears, what is that called?",
+    "style": "paraphrase",
+    "file": "08-transactions.md",
+    "evidence": "A lost update happens when"
+  },
+  {
+    "question": "Which isolation level prevents write skew?",
+    "style": "direct",
+    "file": "08-transactions.md",
+    "evidence": "the only level that rules out write skew"
+  },
+  {
+    "question": "Why shouldn't I keep a transaction open while the user fills in a form?",
+    "style": "paraphrase",
+    "file": "08-transactions.md",
+    "evidence": "prevents old row versions from being cleaned up"
+  },
+  {
+    "question": "Two sessions wait for each other forever, how does the database get out of it?",
+    "style": "paraphrase",
+    "file": "09-locking.md",
+    "evidence": "picks one of the two as the victim"
+  },
+  {
+    "question": "What is two-phase locking?",
+    "style": "direct",
+    "file": "09-locking.md",
+    "evidence": "Two-phase locking has a growing phase"
+  },
+  {
+    "question": "Can people still read a row while somebody is changing it?",
+    "style": "paraphrase",
+    "file": "09-locking.md",
+    "evidence": "readers never block writers"
+  },
+  {
+    "question": "Why does my table keep getting bigger although I only update it?",
+    "style": "paraphrase",
+    "file": "09-locking.md",
+    "evidence": "known as bloat"
+  },
+  {
+    "question": "What is write-ahead logging?",
+    "style": "direct",
+    "file": "10-recovery.md",
+    "evidence": "the log record describing the change must be there first"
+  },
+  {
+    "question": "What are the three passes of ARIES?",
+    "style": "direct",
+    "file": "10-recovery.md",
+    "evidence": "The ARIES method has three passes"
+  },
+  {
+    "question": "I dropped the wrong table, how do I get back to one minute earlier?",
+    "style": "paraphrase",
+    "file": "10-recovery.md",
+    "evidence": "point-in-time recovery"
+  },
+  {
+    "question": "We have a second copy of the server, do we still need backups?",
+    "style": "paraphrase",
+    "file": "10-recovery.md",
+    "evidence": "Replication is not a backup"
+  },
+  {
+    "question": "I posted a comment but after refreshing it is gone, why?",
+    "style": "paraphrase",
+    "file": "11-distributed.md",
+    "evidence": "Because of this lag"
+  },
+  {
+    "question": "What is a hot spot in range partitioning?",
+    "style": "direct",
+    "file": "11-distributed.md",
+    "evidence": "all new rows land on the same shard"
+  },
+  {
+    "question": "What happens if the machine in charge dies in the middle of a two-phase commit?",
+    "style": "paraphrase",
+    "file": "11-distributed.md",
+    "evidence": "can neither commit nor abort until it returns"
+  },
+  {
+    "question": "What does the CAP theorem say?",
+    "style": "direct",
+    "file": "11-distributed.md",
+    "evidence": "cannot have both consistency and availability"
+  },
+  {
+    "question": "How do I stop hackers from typing SQL into my login form?",
+    "style": "paraphrase",
+    "file": "12-security-and-project.md",
+    "evidence": "The cure is a parameterized query"
+  },
+  {
+    "question": "What's the right way to save user passwords?",
+    "style": "paraphrase",
+    "file": "12-security-and-project.md",
+    "evidence": "Store a salted hash"
+  },
+  {
+    "question": "When is the project proposal due?",
+    "style": "direct",
+    "file": "12-security-and-project.md",
+    "evidence": "is due in week 5"
+  },
+  {
+    "question": "One of my teammates did nothing, will that hurt my grade?",
+    "style": "paraphrase",
+    "file": "12-security-and-project.md",
+    "evidence": "that person's grade is lowered and not the team's"
+  },
+  {
+    "question": "What is the capital of Australia?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "How do I install Docker on Windows?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "Who is the dean of the faculty?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "What is the wifi password in Hall B?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "How does the MapReduce shuffle phase work?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "What is a Bloom filter?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "Can I take this course pass/fail?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "How do I train a neural network?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "What is the tuition fee for international students?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "How do I write a trigger in MySQL?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "Which cafeteria is open on weekends?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  },
+  {
+    "question": "What does the MongoDB aggregation pipeline do?",
+    "style": "unanswerable",
+    "file": null,
+    "evidence": null
+  }
+]

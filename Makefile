@@ -1,4 +1,4 @@
-.PHONY: install run setup clean lint format test dev check all evaluate rebuild-index
+.PHONY: install run setup clean lint format test dev check all evaluate eval-retrieval rebuild-index
 
 # Installation
 install:
@@ -25,13 +25,13 @@ lint:
 	poetry run pylint src/piazza_bot src/dashboard
 
 format:
-	poetry run black src/ tests/
-	poetry run ruff check --fix src/ tests/
+	poetry run black src/ tests/ eval/
+	poetry run ruff check --fix src/ tests/ eval/
 
 check:
-	poetry run black --check src/ tests/
-	poetry run ruff check src/ tests/
-	poetry run mypy src/dashboard/llm.py src/dashboard/evaluation.py
+	poetry run black --check src/ tests/ eval/
+	poetry run ruff check src/ tests/ eval/
+	poetry run mypy src/ eval/
 
 # Testing
 test:
@@ -46,6 +46,9 @@ test-verbose:
 # RAG Operations
 evaluate:
 	poetry run python -m src.dashboard.evaluation
+
+eval-retrieval:
+	poetry run python -m eval.retrieval
 
 rebuild-index:
 	poetry run python -c "from src.dashboard.llm import LlmChain; chain = LlmChain(); chain.rebuild_index()"
@@ -81,6 +84,7 @@ help:
 	@echo "  make format       - Format code"
 	@echo "  make check        - Check code quality"
 	@echo "  make evaluate     - Run RAG evaluation"
+	@echo "  make eval-retrieval - Measure retrieval on the bundled course"
 	@echo "  make rebuild-index- Rebuild vector index"
 	@echo "  make clean        - Clean cache files"
 	@echo "  make clean-db     - Remove ChromaDB data"

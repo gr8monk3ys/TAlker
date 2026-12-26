@@ -4,31 +4,32 @@ Settings page for configuring RAG providers and parameters.
 
 import streamlit as st
 
-from src.dashboard.llm import LlmChain
 from src.dashboard.providers import (
     EmbeddingProvider,
     LLMProvider,
     get_available_ollama_models,
     get_embeddings_by_provider,
     get_models_by_provider,
+    takes_temperature,
     validate_api_keys,
 )
+from src.dashboard.ui import get_chain, require_login, show_usage
 
 st.set_page_config(
     page_title="Settings",
-    page_icon="cog:",
+    page_icon="⚙️",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
+require_login()
+
 st.title("Settings")
 st.markdown("Configure your RAG system providers, models, and parameters.")
 
-# Initialize LLM chain if not exists
-if "llm_chain" not in st.session_state:
-    st.session_state.llm_chain = LlmChain()
-
-chain = st.session_state.llm_chain
+chain = get_chain()
+if chain.setup_error:
+    st.error(f"The search index could not be built. {chain.setup_error}")
 
 # Provider status
 st.markdown("## Provider Status")
@@ -43,14 +44,14 @@ providers_display = [
     (
         "Google",
         api_status.get("google", False),
-        "https://makersuite.google.com/app/apikey",
+        "https://aistudio.google.com/apikey",
     ),
     (
         "Cohere",
         api_status.get("cohere", False),
         "https://dashboard.cohere.com/api-keys",
     ),
-    ("Ollama", ollama_available, "https://ollama.ai"),
+    ("Ollama", ollama_available, "https://ollama.com"),
 ]
 
 for col, (name, available, url) in zip(cols, providers_display, strict=False):
@@ -59,7 +60,9 @@ for col, (name, available, url) in zip(cols, providers_display, strict=False):
             st.success(f"**{name}**")
         else:
             st.error(f"**{name}**")
-            st.caption(f"[Get API Key]({url})")
+            st.caption(
+                f"[{'Install' if name == 'Ollama' else 'Get an API key'}]({url})"
+            )
 
 # LLM Configuration
 st.markdown("---")
@@ -85,7 +88,7 @@ with col1:
     selected_provider = st.selectbox(
         "Provider",
         available_providers,
-        help="Select the LLM provider. Only providers with valid API keys are shown.",
+        help="Only providers with an API key set (or a running Ollama) are shown.",
     )
 
     # Get models for selected provider
@@ -100,34 +103,47 @@ with col1:
     provider_enum = provider_map.get(selected_provider, LLMProvider.OPENAI)
     provider_models = get_models_by_provider(provider_enum)
 
-    # For Ollama, also show locally available models
+    model_options = {m.name: m for m in provider_models}
     if provider_enum == LLMProvider.OLLAMA and ollama_available:
-        local_models = get_available_ollama_models()
         st.info(
-            f"Ollama models available: {', '.join(local_models) if local_models else 'None found'}"
+            f"Installed in Ollama: {', '.join(get_available_ollama_models()) or 'none'}"
         )
 
-    model_options = {m.name: m for m in provider_models}
     current_model = chain.config.llm_model
+    OTHER = "Another model..."
+    names = [*model_options, OTHER]
+    current_provider = chain.config.provider_config.llm_provider
+    if current_model in model_options:
+        index = names.index(current_model)
+    elif current_provider == provider_enum.value:
+        index = names.index(OTHER)
+    else:
+        index = 0
 
-    # Select model
     selected_model = st.selectbox(
-        "Model",
-        list(model_options.keys()),
-        index=list(model_options.keys()).index(current_model)
-        if current_model in model_options
-        else 0,
-        help="Select the LLM model to use",
+        "Model", names, index=index, help="Select the LLM model to use"
     )
+    selected_provider_name = None
 
-    # Show model info
-    if selected_model in model_options:
+    if selected_model == OTHER:
+        selected_model = st.text_input(
+            "Model name, as the provider writes it",
+            value=current_model if current_provider == provider_enum.value else "",
+        ).strip()
+        selected_provider_name = provider_enum.value
+        if provider_enum != LLMProvider.OLLAMA:
+            st.caption("Cost: unknown, because this app has no price for it")
+    else:
         model_info = model_options[selected_model]
         st.caption(model_info.description)
         st.caption(f"Context: {model_info.context_window:,} tokens")
-        if not model_info.is_local:
+        read, wrote = model_info.input_cost_per_1k, model_info.output_cost_per_1k
+        if read is None or wrote is None:
+            st.caption("Cost: unknown, the provider lists no price")
+        elif not model_info.is_local:
             st.caption(
-                f"Cost: ${model_info.input_cost_per_1k:.4f}/1K in, ${model_info.output_cost_per_1k:.4f}/1K out"
+                f"Cost: \\${read * 1000:.2f} in, "
+                f"\\${wrote * 1000:.2f} out, per 1M tokens"
             )
 
 with col2:
@@ -139,19 +155,20 @@ with col2:
         max_value=2.0,
         value=chain.config.temperature,
         step=0.1,
-        help="Higher values make output more random, lower values more deterministic",
+        disabled=not takes_temperature(provider_enum),
+        help="Used by Cohere and Ollama models; the others do not take one",
     )
 
     use_query_expansion = st.checkbox(
         "Enable Query Expansion",
         value=chain.config.use_query_expansion,
-        help="Generate multiple query variations for better retrieval",
+        help="Search with several phrasings of the question. Costs one more model call.",
     )
 
     use_reranker = st.checkbox(
         "Enable Cross-Encoder Reranking",
         value=chain.config.use_reranker,
-        help="Use cross-encoder to rerank retrieved documents for better relevance",
+        help="Score every search result against the question with a small local model",
     )
 
 # Embedding Configuration
@@ -168,7 +185,6 @@ with col1:
         "Cohere",
         "Ollama (Local)",
         "HuggingFace (Local)",
-        "FastEmbed (Local)",
     ]
     available_embed_providers = []
 
@@ -177,7 +193,6 @@ with col1:
         "Cohere": (EmbeddingProvider.COHERE, "cohere"),
         "Ollama (Local)": (EmbeddingProvider.OLLAMA, "ollama"),
         "HuggingFace (Local)": (EmbeddingProvider.HUGGINGFACE, None),
-        "FastEmbed (Local)": (EmbeddingProvider.FASTEMBED, None),
     }
 
     for p in embedding_provider_options:
@@ -185,9 +200,16 @@ with col1:
         if key is None or api_status.get(key, False) or "(Local)" in p:
             available_embed_providers.append(p)
 
+    current_embed_provider = chain.config.provider_config.get_embedding_info().provider
+    in_use = [
+        i
+        for i, name in enumerate(available_embed_providers)
+        if embed_provider_map[name][0] == current_embed_provider
+    ]
     selected_embed_provider = st.selectbox(
         "Embedding Provider",
         available_embed_providers,
+        index=in_use[0] if in_use else 0,
         help="Select the embedding provider",
     )
 
@@ -202,9 +224,11 @@ with col1:
     selected_embed = st.selectbox(
         "Embedding Model",
         list(embed_model_options.keys()),
-        index=list(embed_model_options.keys()).index(current_embed)
-        if current_embed in embed_model_options
-        else 0,
+        index=(
+            list(embed_model_options.keys()).index(current_embed)
+            if current_embed in embed_model_options
+            else 0
+        ),
         help="Select the embedding model. Changing this will rebuild the vector index.",
     )
 
@@ -213,8 +237,10 @@ with col1:
         embed_info = embed_model_options[selected_embed]
         st.caption(embed_info.description)
         st.caption(f"Dimensions: {embed_info.dimensions}")
-        if not embed_info.is_local:
-            st.caption(f"Cost: ${embed_info.cost_per_1k:.5f}/1K tokens")
+        if embed_info.cost_per_1k is None:
+            st.caption("Cost: unknown, the provider lists no price")
+        elif not embed_info.is_local:
+            st.caption(f"Cost: \\${embed_info.cost_per_1k * 1000:.2f} per 1M tokens")
 
 with col2:
     st.markdown("### Retrieval Parameters")
@@ -285,38 +311,32 @@ st.markdown("---")
 col1, col2, col3 = st.columns([1, 1, 2])
 
 with col1:
-    if st.button("Apply Changes", type="primary"):
+    if st.button("Apply Changes", type="primary", disabled=not selected_model):
         with st.spinner("Applying configuration..."):
             try:
-                # Check if embedding model changed (requires rebuild)
-                embed_changed = selected_embed != chain.config.embedding_model
-
-                # Update configuration
-                chain.config.provider_config.llm_model = selected_model
                 chain.config.provider_config.temperature = temperature
                 chain.config.use_query_expansion = use_query_expansion
                 chain.config.use_reranker = use_reranker
                 chain.config.initial_k = initial_k
                 chain.config.final_k = final_k
                 chain.config.bm25_weight = bm25_weight
-                chain.config.semantic_weight = 1.0 - bm25_weight
                 chain.config.similarity_threshold = similarity_threshold
                 chain.config.chunk_size = chunk_size
                 chain.config.chunk_overlap = chunk_overlap
 
-                # Switch provider (handles embedding changes)
-                if embed_changed:
-                    st.warning("Embedding model changed. Rebuilding vector index...")
-                    success = chain.switch_provider(
-                        llm_model=selected_model, embedding_model=selected_embed
-                    )
-                else:
-                    success = chain.switch_provider(llm_model=selected_model)
+                # Rebuilds the index if the embedding model or chunking changed.
+                success = chain.switch_provider(
+                    llm_model=selected_model,
+                    embedding_model=selected_embed,
+                    llm_provider=selected_provider_name,
+                )
 
                 if success:
                     st.success("Configuration applied successfully!")
                 else:
-                    st.error("Failed to apply configuration")
+                    st.error(
+                        f"Failed to apply configuration. {chain.setup_error or ''}"
+                    )
 
             except Exception as e:
                 st.error(f"Error applying configuration: {e}")
@@ -328,6 +348,9 @@ with col2:
                 st.success("Index rebuilt successfully!")
             else:
                 st.error("Failed to rebuild index")
+
+st.markdown("## Usage")
+show_usage(chain.token_tracker)
 
 # Current Configuration Summary
 st.markdown("---")
@@ -373,10 +396,10 @@ with st.expander("Setting Up Local Models (Ollama)"):
     brew install ollama
 
     # Linux
-    curl -fsSL https://ollama.ai/install.sh | sh
+    curl -fsSL https://ollama.com/install.sh | sh
 
     # Windows
-    # Download from https://ollama.ai/download
+    # Download from https://ollama.com/download
     ```
 
     **Start Ollama:**
@@ -412,22 +435,22 @@ with st.expander("Setting Up API Keys"):
     Add the following to your `.env` file:
 
     ```bash
-    # OpenAI (required for GPT-4o, GPT-4o-mini)
+    # OpenAI
     OPENAI_API_KEY=sk-...
 
-    # Anthropic (required for Claude models)
+    # Anthropic
     ANTHROPIC_API_KEY=sk-ant-...
 
-    # Google (required for Gemini models)
+    # Google
     GOOGLE_API_KEY=...
 
-    # Cohere (required for Command R models)
+    # Cohere
     COHERE_API_KEY=...
     ```
 
     **Getting API Keys:**
     - OpenAI: https://platform.openai.com/api-keys
     - Anthropic: https://console.anthropic.com/
-    - Google: https://makersuite.google.com/app/apikey
+    - Google: https://aistudio.google.com/apikey
     - Cohere: https://dashboard.cohere.com/api-keys
     """)

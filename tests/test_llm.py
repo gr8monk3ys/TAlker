@@ -16,7 +16,7 @@ class TestRAGConfig:
 
         config = RAGConfig()
 
-        assert config.llm_model == "gpt-4o"
+        assert config.llm_model == "gpt-6-luna"
         assert config.embedding_model == "text-embedding-3-large"
         assert config.chunk_size == 1000
         assert config.chunk_overlap == 200
@@ -29,12 +29,12 @@ class TestRAGConfig:
         from src.dashboard.providers import ProviderConfig
 
         config = RAGConfig(
-            provider_config=ProviderConfig(llm_model="gpt-4o-mini"),
+            provider_config=ProviderConfig(llm_model="gpt-6.2-sol"),
             chunk_size=500,
             final_k=3,
         )
 
-        assert config.llm_model == "gpt-4o-mini"
+        assert config.llm_model == "gpt-6.2-sol"
         assert config.chunk_size == 500
         assert config.final_k == 3
 

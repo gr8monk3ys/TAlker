@@ -1,25 +1,29 @@
 """
-Multi-provider LLM and Embedding support.
+Chat models and embeddings from several providers, behind two factories.
 
-Supports:
-- OpenAI (GPT-4o, GPT-4o-mini, GPT-3.5-turbo)
-- Anthropic (Claude 3.5 Sonnet, Claude 3 Haiku)
-- Google (Gemini 1.5 Pro, Gemini 1.5 Flash)
-- Cohere (Command R+, Command R)
-- Ollama (Local: Llama 3, Mistral, Mixtral, Phi-3, etc.)
-- HuggingFace (Local transformers)
+Chat: OpenAI, Anthropic, Google, Cohere, Ollama (local).
+Embeddings: OpenAI, Cohere, Ollama (local), HuggingFace (local).
 """
 
 import logging
 import os
 from dataclasses import dataclass
 from enum import Enum
+from typing import Any
 
+import requests
 from dotenv import load_dotenv
 from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import BaseChatModel
+from langchain_core.outputs import ChatGeneration, LLMResult
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+
+DEFAULT_LLM = "gpt-6-luna"
+DEFAULT_EMBEDDING = "text-embedding-3-large"
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
 
 
 class LLMProvider(Enum):
@@ -30,7 +34,6 @@ class LLMProvider(Enum):
     GOOGLE = "google"
     COHERE = "cohere"
     OLLAMA = "ollama"
-    HUGGINGFACE = "huggingface"
 
 
 class EmbeddingProvider(Enum):
@@ -40,186 +43,142 @@ class EmbeddingProvider(Enum):
     COHERE = "cohere"
     OLLAMA = "ollama"
     HUGGINGFACE = "huggingface"
-    FASTEMBED = "fastembed"
 
 
 @dataclass
 class ModelInfo:
-    """Information about a model."""
+    """A chat model. ``None`` means unknown, never zero."""
 
     name: str
     provider: LLMProvider
-    context_window: int
-    input_cost_per_1k: float  # USD per 1K tokens
-    output_cost_per_1k: float
-    supports_streaming: bool = True
-    supports_functions: bool = False
+    context_window: int | None = None
+    input_cost_per_1k: float | None = None  # USD per 1K tokens
+    output_cost_per_1k: float | None = None
     is_local: bool = False
     description: str = ""
 
 
 @dataclass
 class EmbeddingInfo:
-    """Information about an embedding model."""
+    """An embedding model. ``None`` means unknown, never zero."""
 
     name: str
     provider: EmbeddingProvider
     dimensions: int
-    cost_per_1k: float  # USD per 1K tokens
+    cost_per_1k: float | None = None  # USD per 1K tokens
     is_local: bool = False
     description: str = ""
 
 
-# Available models registry
+def _hosted(
+    name: str,
+    provider: LLMProvider,
+    context_window: int,
+    per_million: tuple[float, float] | None,
+    description: str,
+) -> ModelInfo:
+    """A paid model, priced the way the providers print it: USD per 1M tokens."""
+    read, wrote = per_million or (None, None)
+    return ModelInfo(
+        name=name,
+        provider=provider,
+        context_window=context_window,
+        input_cost_per_1k=None if read is None else read / 1000,
+        output_cost_per_1k=None if wrote is None else wrote / 1000,
+        description=description,
+    )
+
+
+def _local(name: str, context_window: int, description: str) -> ModelInfo:
+    return ModelInfo(
+        name=name,
+        provider=LLMProvider.OLLAMA,
+        context_window=context_window,
+        input_cost_per_1k=0.0,
+        output_cost_per_1k=0.0,
+        is_local=True,
+        description=description,
+    )
+
+
+# Standard prices from the providers' own pricing pages, read 2026-12-26.
+# Prices and model names go out of date: any other model name works too, with
+# LLM_PROVIDER set, and its cost is then shown as unknown.
 LLM_MODELS: dict[str, ModelInfo] = {
-    # OpenAI
-    "gpt-4o": ModelInfo(
-        name="gpt-4o",
-        provider=LLMProvider.OPENAI,
-        context_window=128000,
-        input_cost_per_1k=0.0025,
-        output_cost_per_1k=0.01,
-        supports_functions=True,
-        description="Most capable OpenAI model, multimodal",
-    ),
-    "gpt-4o-mini": ModelInfo(
-        name="gpt-4o-mini",
-        provider=LLMProvider.OPENAI,
-        context_window=128000,
-        input_cost_per_1k=0.00015,
-        output_cost_per_1k=0.0006,
-        supports_functions=True,
-        description="Fast and affordable, great for most tasks",
-    ),
-    "gpt-3.5-turbo": ModelInfo(
-        name="gpt-3.5-turbo",
-        provider=LLMProvider.OPENAI,
-        context_window=16385,
-        input_cost_per_1k=0.0005,
-        output_cost_per_1k=0.0015,
-        supports_functions=True,
-        description="Legacy model, fast and cheap",
-    ),
-    # Anthropic
-    "claude-3-5-sonnet-20241022": ModelInfo(
-        name="claude-3-5-sonnet-20241022",
-        provider=LLMProvider.ANTHROPIC,
-        context_window=200000,
-        input_cost_per_1k=0.003,
-        output_cost_per_1k=0.015,
-        supports_functions=True,
-        description="Best balance of intelligence and speed",
-    ),
-    "claude-3-5-haiku-20241022": ModelInfo(
-        name="claude-3-5-haiku-20241022",
-        provider=LLMProvider.ANTHROPIC,
-        context_window=200000,
-        input_cost_per_1k=0.001,
-        output_cost_per_1k=0.005,
-        supports_functions=True,
-        description="Fast and affordable Claude model",
-    ),
-    # Google
-    "gemini-1.5-pro": ModelInfo(
-        name="gemini-1.5-pro",
-        provider=LLMProvider.GOOGLE,
-        context_window=2000000,
-        input_cost_per_1k=0.00125,
-        output_cost_per_1k=0.005,
-        supports_functions=True,
-        description="Google's most capable model, 2M context",
-    ),
-    "gemini-1.5-flash": ModelInfo(
-        name="gemini-1.5-flash",
-        provider=LLMProvider.GOOGLE,
-        context_window=1000000,
-        input_cost_per_1k=0.000075,
-        output_cost_per_1k=0.0003,
-        supports_functions=True,
-        description="Fast and efficient Gemini model",
-    ),
-    # Cohere
-    "command-r-plus": ModelInfo(
-        name="command-r-plus",
-        provider=LLMProvider.COHERE,
-        context_window=128000,
-        input_cost_per_1k=0.0025,
-        output_cost_per_1k=0.01,
-        supports_functions=True,
-        description="Cohere's most capable model for RAG",
-    ),
-    "command-r": ModelInfo(
-        name="command-r",
-        provider=LLMProvider.COHERE,
-        context_window=128000,
-        input_cost_per_1k=0.00015,
-        output_cost_per_1k=0.0006,
-        description="Efficient Cohere model optimized for RAG",
-    ),
-    # Ollama (Local)
-    "llama3.1:8b": ModelInfo(
-        name="llama3.1:8b",
-        provider=LLMProvider.OLLAMA,
-        context_window=128000,
-        input_cost_per_1k=0.0,
-        output_cost_per_1k=0.0,
-        is_local=True,
-        description="Meta's Llama 3.1 8B - great local model",
-    ),
-    "llama3.1:70b": ModelInfo(
-        name="llama3.1:70b",
-        provider=LLMProvider.OLLAMA,
-        context_window=128000,
-        input_cost_per_1k=0.0,
-        output_cost_per_1k=0.0,
-        is_local=True,
-        description="Meta's Llama 3.1 70B - powerful local model",
-    ),
-    "mistral:7b": ModelInfo(
-        name="mistral:7b",
-        provider=LLMProvider.OLLAMA,
-        context_window=32000,
-        input_cost_per_1k=0.0,
-        output_cost_per_1k=0.0,
-        is_local=True,
-        description="Mistral 7B - efficient local model",
-    ),
-    "mixtral:8x7b": ModelInfo(
-        name="mixtral:8x7b",
-        provider=LLMProvider.OLLAMA,
-        context_window=32000,
-        input_cost_per_1k=0.0,
-        output_cost_per_1k=0.0,
-        is_local=True,
-        description="Mixtral 8x7B MoE - powerful local model",
-    ),
-    "phi3:medium": ModelInfo(
-        name="phi3:medium",
-        provider=LLMProvider.OLLAMA,
-        context_window=128000,
-        input_cost_per_1k=0.0,
-        output_cost_per_1k=0.0,
-        is_local=True,
-        description="Microsoft Phi-3 Medium - efficient for RAG",
-    ),
-    "qwen2.5:7b": ModelInfo(
-        name="qwen2.5:7b",
-        provider=LLMProvider.OLLAMA,
-        context_window=128000,
-        input_cost_per_1k=0.0,
-        output_cost_per_1k=0.0,
-        is_local=True,
-        description="Alibaba Qwen 2.5 7B - strong multilingual",
-    ),
-    "deepseek-r1:8b": ModelInfo(
-        name="deepseek-r1:8b",
-        provider=LLMProvider.OLLAMA,
-        context_window=64000,
-        input_cost_per_1k=0.0,
-        output_cost_per_1k=0.0,
-        is_local=True,
-        description="DeepSeek R1 8B - reasoning focused",
-    ),
+    m.name: m
+    for m in (
+        # https://developers.openai.com/api/docs/pricing
+        _hosted(
+            "gpt-6-luna",
+            LLMProvider.OPENAI,
+            1_050_000,
+            (0.10, 0.50),
+            "OpenAI's small, cheap model",
+        ),
+        _hosted(
+            "gpt-6.2-sol",
+            LLMProvider.OPENAI,
+            1_050_000,
+            (2.00, 10.00),
+            "OpenAI's mid-sized model",
+        ),
+        # https://platform.claude.com/docs/en/about-claude/pricing
+        # Haiku costs five times this for prompts over 100K tokens, which
+        # this app never sends.
+        _hosted(
+            "claude-haiku-5-5",
+            LLMProvider.ANTHROPIC,
+            1_000_000,
+            (0.10, 0.50),
+            "Anthropic's small, cheap model",
+        ),
+        _hosted(
+            "claude-sonnet-5-6",
+            LLMProvider.ANTHROPIC,
+            1_000_000,
+            (2.00, 10.00),
+            "Anthropic's mid-sized model",
+        ),
+        # https://ai.google.dev/gemini-api/docs/pricing
+        _hosted(
+            "gemini-3.5-flash-lite",
+            LLMProvider.GOOGLE,
+            1_000_000,
+            (0.30, 2.50),
+            "Google's small, cheap model",
+        ),
+        # The price from 2027-01-01; it is half that until then.
+        _hosted(
+            "gemini-3.8-flash",
+            LLMProvider.GOOGLE,
+            1_000_000,
+            (1.50, 7.50),
+            "Google's mid-sized model",
+        ),
+        # https://cohere.com/pricing
+        _hosted(
+            "command-r-plus-08-2024",
+            LLMProvider.COHERE,
+            128_000,
+            (2.50, 10.00),
+            "Cohere model built for retrieval",
+        ),
+        # Not on Cohere's price list.
+        _hosted(
+            "command-a-03-2025",
+            LLMProvider.COHERE,
+            256_000,
+            None,
+            "Cohere's newer general model",
+        ),
+        _local("llama3.1:8b", 128_000, "Meta's Llama 3.1 8B"),
+        _local("llama3.1:70b", 128_000, "Meta's Llama 3.1 70B, needs a large GPU"),
+        _local("mistral:7b", 32_000, "Mistral 7B"),
+        _local("mixtral:8x7b", 32_000, "Mixtral 8x7B"),
+        _local("phi3:medium", 128_000, "Microsoft's Phi-3 Medium"),
+        _local("qwen2.5:7b", 128_000, "Alibaba's Qwen 2.5 7B"),
+        _local("deepseek-r1:8b", 64_000, "DeepSeek R1 8B, reasons before answering"),
+    )
 }
 
 EMBEDDING_MODELS: dict[str, EmbeddingInfo] = {
@@ -229,28 +188,26 @@ EMBEDDING_MODELS: dict[str, EmbeddingInfo] = {
         provider=EmbeddingProvider.OPENAI,
         dimensions=3072,
         cost_per_1k=0.00013,
-        description="Best OpenAI embeddings",
+        description="OpenAI embeddings, large",
     ),
     "text-embedding-3-small": EmbeddingInfo(
         name="text-embedding-3-small",
         provider=EmbeddingProvider.OPENAI,
         dimensions=1536,
         cost_per_1k=0.00002,
-        description="Fast and affordable OpenAI embeddings",
+        description="OpenAI embeddings, small",
     ),
-    # Cohere
+    # Cohere (no price on its price list)
     "embed-english-v3.0": EmbeddingInfo(
         name="embed-english-v3.0",
         provider=EmbeddingProvider.COHERE,
         dimensions=1024,
-        cost_per_1k=0.0001,
         description="Cohere English embeddings",
     ),
     "embed-multilingual-v3.0": EmbeddingInfo(
         name="embed-multilingual-v3.0",
         provider=EmbeddingProvider.COHERE,
         dimensions=1024,
-        cost_per_1k=0.0001,
         description="Cohere multilingual embeddings",
     ),
     # Ollama (Local)
@@ -285,7 +242,7 @@ EMBEDDING_MODELS: dict[str, EmbeddingInfo] = {
         dimensions=1024,
         cost_per_1k=0.0,
         is_local=True,
-        description="BGE Large - top performing open embeddings",
+        description="BGE Large",
     ),
     "sentence-transformers/all-mpnet-base-v2": EmbeddingInfo(
         name="sentence-transformers/all-mpnet-base-v2",
@@ -293,94 +250,163 @@ EMBEDDING_MODELS: dict[str, EmbeddingInfo] = {
         dimensions=768,
         cost_per_1k=0.0,
         is_local=True,
-        description="MPNet - great general purpose embeddings",
+        description="MPNet",
     ),
-    # FastEmbed (Local, optimized)
     "BAAI/bge-small-en-v1.5": EmbeddingInfo(
         name="BAAI/bge-small-en-v1.5",
-        provider=EmbeddingProvider.FASTEMBED,
+        provider=EmbeddingProvider.HUGGINGFACE,
         dimensions=384,
         cost_per_1k=0.0,
         is_local=True,
-        description="BGE Small via FastEmbed - fast and efficient",
+        description="BGE Small - small enough for a laptop CPU",
     ),
 }
 
 
 @dataclass
 class ProviderConfig:
-    """Configuration for a specific provider."""
+    """Which models to use, and how."""
 
-    llm_model: str = "gpt-4o"
-    embedding_model: str = "text-embedding-3-large"
+    llm_model: str = DEFAULT_LLM
+    embedding_model: str = DEFAULT_EMBEDDING
     temperature: float = 0.1
-    max_tokens: int | None = None
-    streaming: bool = True
 
-    # Provider-specific settings
-    ollama_base_url: str = "http://localhost:11434"
+    # Needed only for a chat model that is not in LLM_MODELS.
+    llm_provider: str | None = None
+
+    ollama_base_url: str = DEFAULT_OLLAMA_URL
     huggingface_device: str = "cpu"  # or "cuda", "mps"
 
     def get_llm_info(self) -> ModelInfo:
         """Get info about the configured LLM."""
-        return LLM_MODELS.get(self.llm_model, LLM_MODELS["gpt-4o"])
+        if self.llm_model in LLM_MODELS:
+            return LLM_MODELS[self.llm_model]
+        if not self.llm_provider:
+            raise ValueError(
+                f"Unknown model '{self.llm_model}'. Set LLM_PROVIDER to one of: "
+                + ", ".join(p.value for p in LLMProvider)
+            )
+        provider = LLMProvider(self.llm_provider)
+        if provider == LLMProvider.OLLAMA:
+            return ModelInfo(self.llm_model, provider, None, 0.0, 0.0, is_local=True)
+        return ModelInfo(self.llm_model, provider)
 
     def get_embedding_info(self) -> EmbeddingInfo:
         """Get info about the configured embedding model."""
-        return EMBEDDING_MODELS.get(
-            self.embedding_model, EMBEDDING_MODELS["text-embedding-3-large"]
-        )
+        if self.embedding_model not in EMBEDDING_MODELS:
+            raise ValueError(
+                f"Unknown embedding model '{self.embedding_model}'. Choose one of: "
+                + ", ".join(EMBEDDING_MODELS)
+            )
+        return EMBEDDING_MODELS[self.embedding_model]
+
+
+def takes_temperature(provider: LLMProvider) -> bool:
+    """Current OpenAI, Anthropic and Google models reject or ignore it."""
+    return provider in (LLMProvider.COHERE, LLMProvider.OLLAMA)
 
 
 class TokenTracker:
-    """Track token usage and costs across providers."""
+    """Token counts and costs, one entry per model call."""
 
-    def __init__(self):
-        self.usage: dict[str, dict] = {}
+    def __init__(self) -> None:
+        self.calls: list[dict[str, Any]] = []
 
-    def track(self, model: str, input_tokens: int, output_tokens: int) -> dict:
-        """Track token usage for a model."""
-        if model not in self.usage:
-            self.usage[model] = {
-                "input_tokens": 0,
-                "output_tokens": 0,
-                "total_cost": 0.0,
-                "calls": 0,
-            }
-
-        model_info = LLM_MODELS.get(model)
-        cost = 0.0
-        if model_info:
-            cost = (input_tokens / 1000) * model_info.input_cost_per_1k + (
-                output_tokens / 1000
-            ) * model_info.output_cost_per_1k
-
-        self.usage[model]["input_tokens"] += input_tokens
-        self.usage[model]["output_tokens"] += output_tokens
-        self.usage[model]["total_cost"] += cost
-        self.usage[model]["calls"] += 1
-
-        return {
+    def track(
+        self,
+        model: str,
+        input_tokens: int | None,
+        output_tokens: int | None,
+        info: ModelInfo | None = None,
+    ) -> dict[str, Any]:
+        """Record one call. ``None`` tokens mean the provider sent no counts."""
+        info = info or LLM_MODELS.get(model)
+        cost = None
+        if (
+            info is not None
+            and info.input_cost_per_1k is not None
+            and info.output_cost_per_1k is not None
+            and input_tokens is not None
+            and output_tokens is not None
+        ):
+            cost = (
+                input_tokens * info.input_cost_per_1k
+                + output_tokens * info.output_cost_per_1k
+            ) / 1000
+        call = {
+            "model": model,
             "input_tokens": input_tokens,
             "output_tokens": output_tokens,
             "cost": cost,
         }
+        self.calls.append(call)
+        return call
 
     def get_total_cost(self) -> float:
-        """Get total cost across all models."""
-        return sum(m["total_cost"] for m in self.usage.values())
+        """Cost of the calls whose price is known."""
+        return sum(c["cost"] or 0.0 for c in self.calls)
 
-    def get_summary(self) -> dict:
-        """Get usage summary."""
+    def get_summary(self, since: int = 0) -> dict[str, Any]:
+        """Totals over the calls from number ``since`` on."""
+        calls = self.calls[since:]
+        by_model: dict[str, dict[str, Any]] = {}
+        for call in calls:
+            entry = by_model.setdefault(
+                call["model"],
+                {
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "total_cost": 0.0,
+                    "calls": 0,
+                    "calls_without_tokens": 0,
+                    "calls_without_cost": 0,
+                },
+            )
+            entry["input_tokens"] += call["input_tokens"] or 0
+            entry["output_tokens"] += call["output_tokens"] or 0
+            entry["total_cost"] += call["cost"] or 0.0
+            entry["calls"] += 1
+            entry["calls_without_tokens"] += call["input_tokens"] is None
+            entry["calls_without_cost"] += call["cost"] is None
+
+        models = by_model.values()
         return {
-            "by_model": self.usage,
-            "total_cost": self.get_total_cost(),
-            "total_calls": sum(m["calls"] for m in self.usage.values()),
+            "by_model": by_model,
+            "total_calls": len(calls),
+            "total_tokens": sum(m["input_tokens"] + m["output_tokens"] for m in models),
+            "total_cost": sum(m["total_cost"] for m in models),
+            "calls_without_tokens": sum(m["calls_without_tokens"] for m in models),
+            "calls_without_cost": sum(m["calls_without_cost"] for m in models),
         }
 
-    def reset(self):
+    def reset(self) -> None:
         """Reset usage tracking."""
-        self.usage = {}
+        self.calls = []
+
+
+class UsageRecorder(BaseCallbackHandler):
+    """Copies the token counts in each provider response to a TokenTracker."""
+
+    # A failure to count must be seen, not logged and forgotten.
+    raise_error = True
+
+    def __init__(self, tracker: TokenTracker, model: ModelInfo):
+        self.tracker = tracker
+        self.model = model
+
+    def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        generation = response.generations[0][0]
+        usage = (
+            getattr(generation.message, "usage_metadata", None)
+            if isinstance(generation, ChatGeneration)
+            else None
+        ) or {}
+        self.tracker.track(
+            self.model.name,
+            usage.get("input_tokens"),
+            usage.get("output_tokens"),
+            info=self.model,
+        )
 
 
 class LLMFactory:
@@ -389,134 +415,102 @@ class LLMFactory:
     @staticmethod
     def create(
         config: ProviderConfig, callbacks: list[BaseCallbackHandler] | None = None
-    ):
+    ) -> BaseChatModel:
         """Create an LLM instance based on configuration."""
-        model_info = config.get_llm_info()
-        provider = model_info.provider
+        provider = config.get_llm_info().provider
 
-        common_kwargs = {
-            "temperature": config.temperature,
-            "streaming": config.streaming and model_info.supports_streaming,
-        }
-        if config.max_tokens:
-            common_kwargs["max_tokens"] = config.max_tokens
+        kwargs: dict[str, Any] = {"model": config.llm_model}
+        if takes_temperature(provider):
+            kwargs["temperature"] = config.temperature
         if callbacks:
-            common_kwargs["callbacks"] = callbacks
+            kwargs["callbacks"] = callbacks
 
         if provider == LLMProvider.OPENAI:
             from langchain_openai import ChatOpenAI
 
-            return ChatOpenAI(model=config.llm_model, **common_kwargs)
+            return ChatOpenAI(**kwargs)
 
-        elif provider == LLMProvider.ANTHROPIC:
+        if provider == LLMProvider.ANTHROPIC:
             from langchain_anthropic import ChatAnthropic
 
-            return ChatAnthropic(model=config.llm_model, **common_kwargs)
+            # The API requires a limit, and thinking counts towards it.
+            return ChatAnthropic(max_tokens_to_sample=16_000, **kwargs)
 
-        elif provider == LLMProvider.GOOGLE:
+        if provider == LLMProvider.GOOGLE:
             from langchain_google_genai import ChatGoogleGenerativeAI
 
-            return ChatGoogleGenerativeAI(model=config.llm_model, **common_kwargs)
+            return ChatGoogleGenerativeAI(**kwargs)
 
-        elif provider == LLMProvider.COHERE:
+        if provider == LLMProvider.COHERE:
             from langchain_cohere import ChatCohere
 
-            return ChatCohere(model=config.llm_model, **common_kwargs)
+            return ChatCohere(base_url=os.getenv("CO_API_URL"), **kwargs)
 
-        elif provider == LLMProvider.OLLAMA:
-            from langchain_ollama import ChatOllama
+        from langchain_ollama import ChatOllama
 
-            return ChatOllama(
-                model=config.llm_model, base_url=config.ollama_base_url, **common_kwargs
-            )
-
-        elif provider == LLMProvider.HUGGINGFACE:
-            from langchain_huggingface import ChatHuggingFace, HuggingFacePipeline
-            from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
-
-            tokenizer = AutoTokenizer.from_pretrained(config.llm_model)
-            model = AutoModelForCausalLM.from_pretrained(
-                config.llm_model, device_map=config.huggingface_device
-            )
-            pipe = pipeline(
-                "text-generation",
-                model=model,
-                tokenizer=tokenizer,
-                max_new_tokens=config.max_tokens or 512,
-            )
-            hf_pipeline = HuggingFacePipeline(pipeline=pipe)
-            return ChatHuggingFace(llm=hf_pipeline)
-
-        else:
-            raise ValueError(f"Unsupported LLM provider: {provider}")
+        return ChatOllama(base_url=config.ollama_base_url, **kwargs)
 
 
 class EmbeddingFactory:
     """Factory for creating embedding instances from different providers."""
 
     @staticmethod
-    def create(config: ProviderConfig):
+    def create(config: ProviderConfig) -> Embeddings:
         """Create an embedding instance based on configuration."""
-        embedding_info = config.get_embedding_info()
-        provider = embedding_info.provider
+        info = config.get_embedding_info()
 
-        if provider == EmbeddingProvider.OPENAI:
+        if info.provider == EmbeddingProvider.OPENAI:
             from langchain_openai import OpenAIEmbeddings
 
             return OpenAIEmbeddings(
-                model=config.embedding_model, dimensions=embedding_info.dimensions
+                model=info.name,
+                dimensions=info.dimensions,
+                # Chunks are far below the 8191-token limit; the check would
+                # download a tokenizer first.
+                check_embedding_ctx_length=False,
             )
 
-        elif provider == EmbeddingProvider.COHERE:
+        if info.provider == EmbeddingProvider.COHERE:
             from langchain_cohere import CohereEmbeddings
 
-            return CohereEmbeddings(model=config.embedding_model)
+            # Its own validator fills in the clients the type checker asks for.
+            return CohereEmbeddings(  # type: ignore[call-arg]
+                model=info.name, base_url=os.getenv("CO_API_URL")
+            )
 
-        elif provider == EmbeddingProvider.OLLAMA:
+        if info.provider == EmbeddingProvider.OLLAMA:
             from langchain_ollama import OllamaEmbeddings
 
-            return OllamaEmbeddings(
-                model=config.embedding_model, base_url=config.ollama_base_url
-            )
+            return OllamaEmbeddings(model=info.name, base_url=config.ollama_base_url)
 
-        elif provider == EmbeddingProvider.HUGGINGFACE:
-            from langchain_huggingface import HuggingFaceEmbeddings
+        from langchain_huggingface import HuggingFaceEmbeddings
 
-            return HuggingFaceEmbeddings(
-                model_name=config.embedding_model,
-                model_kwargs={"device": config.huggingface_device},
-                encode_kwargs={"normalize_embeddings": True},
-            )
-
-        elif provider == EmbeddingProvider.FASTEMBED:
-            from langchain_community.embeddings import FastEmbedEmbeddings
-
-            return FastEmbedEmbeddings(model_name=config.embedding_model)
-
-        else:
-            raise ValueError(f"Unsupported embedding provider: {provider}")
+        return HuggingFaceEmbeddings(
+            model_name=info.name,
+            model_kwargs={"device": config.huggingface_device},
+            encode_kwargs={"normalize_embeddings": True},
+        )
 
 
-def check_ollama_availability(base_url: str = "http://localhost:11434") -> bool:
+def ollama_url() -> str:
+    return os.getenv("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_URL
+
+
+def check_ollama_availability(base_url: str | None = None) -> bool:
     """Check if Ollama is running and available."""
     try:
-        import requests
-
-        response = requests.get(f"{base_url}/api/tags", timeout=2)
+        response = requests.get(f"{base_url or ollama_url()}/api/tags", timeout=2)
         return response.status_code == 200
     except Exception:
         return False
 
 
-def get_available_ollama_models(base_url: str = "http://localhost:11434") -> list[str]:
+def get_available_ollama_models(base_url: str | None = None) -> list[str]:
     """Get list of models available in local Ollama instance."""
     try:
-        import requests
-
-        response = requests.get(f"{base_url}/api/tags", timeout=5)
+        response = requests.get(f"{base_url or ollama_url()}/api/tags", timeout=5)
         if response.status_code == 200:
-            data = response.json()
-            return [model["name"] for model in data.get("models", [])]
+            return [model["name"] for model in response.json().get("models", [])]
     except Exception as e:
         logger.warning(f"Failed to get Ollama models: {e}")
     return []

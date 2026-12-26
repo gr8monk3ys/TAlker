@@ -1,7 +1,8 @@
 """
-RAGAS (Retrieval Augmented Generation Assessment) Evaluation Framework
+Scores answers with a second model as the judge.
 
-Implements comprehensive evaluation metrics for RAG systems:
+The metrics have the names and meaning of the RAGAS ones; the `ragas` library
+itself is not used:
 - Faithfulness: How factually consistent is the answer with the context?
 - Answer Relevancy: How relevant is the answer to the question?
 - Context Precision: Are the retrieved contexts ranked by relevance?
@@ -18,6 +19,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 from langchain_core.prompts import PromptTemplate
 from langchain_openai import ChatOpenAI
+
+from src.dashboard.providers import DEFAULT_LLM, LLM_MODELS, TokenTracker, UsageRecorder
+from src.paths import DATA_DIR
 
 load_dotenv()
 
@@ -116,8 +120,9 @@ class RAGASEvaluator:
     Uses LLM-as-judge approach for evaluation metrics.
     """
 
-    def __init__(self, model: str = "gpt-4o-mini"):
-        self.llm = ChatOpenAI(temperature=0, model=model)
+    def __init__(self, model: str = DEFAULT_LLM, tracker: TokenTracker | None = None):
+        recorder = UsageRecorder(tracker or TokenTracker(), LLM_MODELS[model])
+        self.llm = ChatOpenAI(model=model, callbacks=[recorder])
         self._setup_prompts()
 
     def _setup_prompts(self):
@@ -246,14 +251,16 @@ Evaluation:""",
 
         return 0.5, "Failed to parse evaluation"
 
+    def _judge(self, prompt: str) -> float:
+        score, _ = self._parse_score(str(self.llm.invoke(prompt).content))
+        return score
+
     def evaluate_faithfulness(self, sample: EvaluationSample) -> float:
         """Evaluate faithfulness of answer to context."""
         context = "\n\n".join(sample.contexts)
         prompt = self.faithfulness_prompt.format(context=context, answer=sample.answer)
 
-        response = self.llm.invoke(prompt).content
-        score, _ = self._parse_score(response)
-        return score
+        return self._judge(prompt)
 
     def evaluate_answer_relevancy(self, sample: EvaluationSample) -> float:
         """Evaluate relevancy of answer to question."""
@@ -261,9 +268,7 @@ Evaluation:""",
             question=sample.question, answer=sample.answer
         )
 
-        response = self.llm.invoke(prompt).content
-        score, _ = self._parse_score(response)
-        return score
+        return self._judge(prompt)
 
     def evaluate_context_precision(self, sample: EvaluationSample) -> float:
         """Evaluate if relevant contexts are ranked higher."""
@@ -277,9 +282,7 @@ Evaluation:""",
             ground_truth=sample.ground_truth or "Not available",
         )
 
-        response = self.llm.invoke(prompt).content
-        score, _ = self._parse_score(response)
-        return score
+        return self._judge(prompt)
 
     def evaluate_context_recall(self, sample: EvaluationSample) -> float:
         """Evaluate if context contains all necessary information."""
@@ -290,9 +293,7 @@ Evaluation:""",
             ground_truth=sample.ground_truth or "Not available",
         )
 
-        response = self.llm.invoke(prompt).content
-        score, _ = self._parse_score(response)
-        return score
+        return self._judge(prompt)
 
     def evaluate_context_relevancy(self, sample: EvaluationSample) -> float:
         """Evaluate relevancy of retrieved contexts."""
@@ -304,9 +305,7 @@ Evaluation:""",
             question=sample.question, contexts=contexts_text
         )
 
-        response = self.llm.invoke(prompt).content
-        score, _ = self._parse_score(response)
-        return score
+        return self._judge(prompt)
 
     def evaluate_sample(self, sample: EvaluationSample) -> EvaluationResult:
         """Run all evaluations on a single sample."""
@@ -323,22 +322,23 @@ Evaluation:""",
     def evaluate_batch(
         self, samples: list[EvaluationSample], metadata: dict | None = None
     ) -> EvaluationReport:
-        """Evaluate multiple samples and generate report."""
-        results = []
+        """Evaluate multiple samples; the ones that fail are left out and counted."""
+        evaluated, results = [], []
 
         for i, sample in enumerate(samples):
             logger.info(f"Evaluating sample {i + 1}/{len(samples)}")
             try:
-                result = self.evaluate_sample(sample)
-                results.append(result)
+                results.append(self.evaluate_sample(sample))
+                evaluated.append(sample)
             except Exception as e:
                 logger.error(f"Failed to evaluate sample {i + 1}: {e}")
-                # Add neutral scores on failure
-                results.append(EvaluationResult(0.5, 0.5, 0.5, 0.5, 0.5))
+                if i + 1 == len(samples) and not results:
+                    raise
 
-        return EvaluationReport(
-            samples=samples, results=results, metadata=metadata or {}
-        )
+        metadata = dict(metadata or {})
+        if len(evaluated) < len(samples):
+            metadata["failed_samples"] = len(samples) - len(evaluated)
+        return EvaluationReport(samples=evaluated, results=results, metadata=metadata)
 
     def save_report(self, report: EvaluationReport, path: Path) -> None:
         """Save evaluation report to JSON file."""
@@ -350,7 +350,8 @@ Evaluation:""",
     def load_report(self, path: Path) -> dict:
         """Load evaluation report from JSON file."""
         with open(path) as f:
-            return json.load(f)
+            report: dict = json.load(f)
+        return report
 
 
 class RAGEvaluationPipeline:
@@ -362,7 +363,7 @@ class RAGEvaluationPipeline:
 
     def __init__(self, llm_chain, evaluator: RAGASEvaluator | None = None):
         self.llm_chain = llm_chain
-        self.evaluator = evaluator or RAGASEvaluator()
+        self.evaluator = evaluator or RAGASEvaluator(tracker=llm_chain.token_tracker)
 
     def create_sample_from_query(
         self, question: str, ground_truth: str | None = None
@@ -385,11 +386,12 @@ class RAGEvaluationPipeline:
         self, questions: list[str], ground_truths: list[str] | None = None
     ) -> EvaluationReport:
         """Evaluate RAG system on a list of questions."""
-        if ground_truths is None:
-            ground_truths = [None] * len(questions)
+        truths: list[str | None] = [None] * len(questions)
+        if ground_truths is not None:
+            truths = [*ground_truths]
 
         samples = []
-        for q, gt in zip(questions, ground_truths, strict=False):
+        for q, gt in zip(questions, truths, strict=False):
             try:
                 sample = self.create_sample_from_query(q, gt)
                 samples.append(sample)
@@ -478,6 +480,6 @@ if __name__ == "__main__":
     pipeline = RAGEvaluationPipeline(llm_chain)
 
     print("Running evaluation suite...")
-    report = pipeline.run_evaluation_suite(output_dir=Path("data/evaluations"))
+    report = pipeline.run_evaluation_suite(output_dir=DATA_DIR / "evaluations")
 
     print_evaluation_report(report)

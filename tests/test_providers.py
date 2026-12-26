@@ -13,20 +13,20 @@ class TestLLMModels:
         from src.dashboard.providers import LLM_MODELS
 
         assert len(LLM_MODELS) > 0
-        assert "gpt-4o" in LLM_MODELS
-        assert "claude-3-5-sonnet-20241022" in LLM_MODELS
+        assert "gpt-6-luna" in LLM_MODELS
+        assert "claude-sonnet-5-6" in LLM_MODELS
 
     def test_model_info_structure(self):
         """Test ModelInfo structure."""
         from src.dashboard.providers import LLM_MODELS, LLMProvider
 
-        gpt4o = LLM_MODELS["gpt-4o"]
+        luna = LLM_MODELS["gpt-6-luna"]
 
-        assert gpt4o.name == "gpt-4o"
-        assert gpt4o.provider == LLMProvider.OPENAI
-        assert gpt4o.context_window > 0
-        assert gpt4o.input_cost_per_1k >= 0
-        assert gpt4o.output_cost_per_1k >= 0
+        assert luna.name == "gpt-6-luna"
+        assert luna.provider == LLMProvider.OPENAI
+        assert luna.context_window > 0
+        assert luna.input_cost_per_1k >= 0
+        assert luna.output_cost_per_1k >= 0
 
     def test_local_models_are_free(self):
         """Test that local models have zero cost."""
@@ -69,22 +69,21 @@ class TestProviderConfig:
 
         config = ProviderConfig()
 
-        assert config.llm_model == "gpt-4o"
+        assert config.llm_model == "gpt-6-luna"
         assert config.embedding_model == "text-embedding-3-large"
         assert config.temperature == 0.1
-        assert config.streaming is True
 
     def test_custom_config(self):
         """Test custom configuration."""
         from src.dashboard.providers import ProviderConfig
 
         config = ProviderConfig(
-            llm_model="claude-3-5-sonnet-20241022",
+            llm_model="claude-sonnet-5-6",
             embedding_model="embed-english-v3.0",
             temperature=0.5,
         )
 
-        assert config.llm_model == "claude-3-5-sonnet-20241022"
+        assert config.llm_model == "claude-sonnet-5-6"
         assert config.embedding_model == "embed-english-v3.0"
         assert config.temperature == 0.5
 
@@ -92,10 +91,10 @@ class TestProviderConfig:
         """Test getting model info from config."""
         from src.dashboard.providers import ProviderConfig
 
-        config = ProviderConfig(llm_model="gpt-4o")
+        config = ProviderConfig(llm_model="gpt-6-luna")
         info = config.get_llm_info()
 
-        assert info.name == "gpt-4o"
+        assert info.name == "gpt-6-luna"
 
 
 class TestTokenTracker:
@@ -107,7 +106,7 @@ class TestTokenTracker:
 
         tracker = TokenTracker()
 
-        result = tracker.track("gpt-4o", input_tokens=100, output_tokens=50)
+        result = tracker.track("gpt-6-luna", input_tokens=100, output_tokens=50)
 
         assert result["input_tokens"] == 100
         assert result["output_tokens"] == 50
@@ -119,14 +118,14 @@ class TestTokenTracker:
 
         tracker = TokenTracker()
 
-        tracker.track("gpt-4o", input_tokens=100, output_tokens=50)
-        tracker.track("gpt-4o", input_tokens=200, output_tokens=100)
+        tracker.track("gpt-6-luna", input_tokens=100, output_tokens=50)
+        tracker.track("gpt-6-luna", input_tokens=200, output_tokens=100)
 
         summary = tracker.get_summary()
 
-        assert summary["by_model"]["gpt-4o"]["input_tokens"] == 300
-        assert summary["by_model"]["gpt-4o"]["output_tokens"] == 150
-        assert summary["by_model"]["gpt-4o"]["calls"] == 2
+        assert summary["by_model"]["gpt-6-luna"]["input_tokens"] == 300
+        assert summary["by_model"]["gpt-6-luna"]["output_tokens"] == 150
+        assert summary["by_model"]["gpt-6-luna"]["calls"] == 2
 
     def test_total_cost(self):
         """Test total cost calculation."""
@@ -134,7 +133,7 @@ class TestTokenTracker:
 
         tracker = TokenTracker()
 
-        tracker.track("gpt-4o", input_tokens=1000, output_tokens=500)
+        tracker.track("gpt-6-luna", input_tokens=1000, output_tokens=500)
 
         total = tracker.get_total_cost()
         assert total > 0
@@ -145,7 +144,7 @@ class TestTokenTracker:
 
         tracker = TokenTracker()
 
-        tracker.track("gpt-4o", input_tokens=100, output_tokens=50)
+        tracker.track("gpt-6-luna", input_tokens=100, output_tokens=50)
         tracker.reset()
 
         assert tracker.get_total_cost() == 0
@@ -158,7 +157,7 @@ class TestLLMFactory:
         """Test creating OpenAI LLM."""
         from src.dashboard.providers import LLMFactory, ProviderConfig
 
-        config = ProviderConfig(llm_model="gpt-4o")
+        config = ProviderConfig(llm_model="gpt-6-luna")
 
         with patch("langchain_openai.ChatOpenAI") as mock:
             mock.return_value = MagicMock()
@@ -169,7 +168,7 @@ class TestLLMFactory:
         """Test creating Anthropic LLM."""
         from src.dashboard.providers import LLMFactory, ProviderConfig
 
-        config = ProviderConfig(llm_model="claude-3-5-sonnet-20241022")
+        config = ProviderConfig(llm_model="claude-sonnet-5-6")
 
         with patch("langchain_anthropic.ChatAnthropic") as mock:
             mock.return_value = MagicMock()

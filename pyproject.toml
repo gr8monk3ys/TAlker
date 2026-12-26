@@ -44,9 +44,6 @@ sentence-transformers = "*"
 transformers = ">=5.5.0"
 rank-bm25 = "^0.2.2"
 
-# Local Embeddings (optional, for offline use)
-fastembed = {version = "*", optional = true}
-
 # Document Processing
 pypdf = "*"
 
@@ -66,9 +63,6 @@ pandas = "^2.1.4"
 plotly = "^5.18.0"
 wordcloud = "^1.9.3"
 matplotlib = "^3.8.0"
-
-[tool.poetry.extras]
-local = ["fastembed"]
 
 [tool.poetry.group.dev.dependencies]
 # Testing

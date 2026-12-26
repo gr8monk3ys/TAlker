@@ -1,18 +1,19 @@
 import os
 import re
 from datetime import datetime
-from io import BytesIO
 
 import streamlit as st
-from pypdf import PdfReader
+
+from src.dashboard.ui import require_login
+from src.paths import DATA_DIR
 
 # Set page config
 st.set_page_config(
     page_title="Upload", page_icon="📤", layout="wide", initial_sidebar_state="expanded"
 )
 
-# Initialize directory path
-DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "..", "data")
+require_login()
+
 os.makedirs(DATA_DIR, exist_ok=True)
 
 # Security constants
@@ -63,7 +64,8 @@ def list_files(directory):
     files = []
     for f in os.listdir(directory):
         file_path = os.path.join(directory, f)
-        if os.path.isfile(file_path):
+        extension = os.path.splitext(f)[1].lower()
+        if os.path.isfile(file_path) and extension in ALLOWED_EXTENSIONS:
             size = os.path.getsize(file_path)
             modified = datetime.fromtimestamp(os.path.getmtime(file_path))
             files.append(
@@ -71,36 +73,10 @@ def list_files(directory):
                     "name": f,
                     "size": f"{size / 1024:.2f} KB",
                     "modified": modified.strftime("%Y-%m-%d %H:%M:%S"),
-                    "type": os.path.splitext(f)[1].lower(),
+                    "type": extension,
                 }
             )
     return files
-
-
-def process_pdf(uploaded_file):
-    """Extract text from PDF and save as TXT."""
-    try:
-        pdf_reader = PdfReader(BytesIO(uploaded_file.getvalue()))
-        text = ""
-        for page in pdf_reader.pages:
-            text += page.extract_text() + "\n"
-
-        # Sanitize filename and save as txt file
-        safe_name = sanitize_filename(uploaded_file.name)
-        txt_filename = os.path.splitext(safe_name)[0] + ".txt"
-        txt_path = os.path.join(DATA_DIR, txt_filename)
-
-        # Validate path is within DATA_DIR
-        if not validate_file_path(txt_path):
-            st.error("Invalid file path detected.")
-            return False
-
-        with open(txt_path, "w", encoding="utf-8") as f:
-            f.write(text)
-        return True
-    except Exception as e:
-        st.error(f"Error processing PDF: {str(e)}")
-        return False
 
 
 def save_file(uploaded_file):
@@ -132,17 +108,11 @@ def save_file(uploaded_file):
                 st.error("Invalid file path detected.")
                 return
 
-            # Handle PDFs
-            if uploaded_file.type == "application/pdf":
-                if process_pdf(uploaded_file):
-                    st.success(f"PDF {safe_name} processed and saved as text!")
-                else:
-                    return
-
-            # Save original file
             with open(file_path, "wb") as f:
                 f.write(uploaded_file.getbuffer())
-            st.success(f"File {safe_name} saved successfully!")
+            st.success(
+                f"File {safe_name} saved. Press Rebuild Index on the Test page to use it."
+            )
 
             # Update files list and clear cache
             list_files.clear()
@@ -170,11 +140,6 @@ def delete_file(filename):
         if os.path.exists(file_path):
             os.remove(file_path)
 
-        # Also remove corresponding txt file if it exists
-        txt_path = os.path.splitext(file_path)[0] + ".txt"
-        if validate_file_path(txt_path) and os.path.exists(txt_path):
-            os.remove(txt_path)
-
         st.success(f"File {safe_name} deleted successfully!")
         # Update files list and clear cache
         list_files.clear()
@@ -188,22 +153,20 @@ initialize_files_list()
 
 # Main UI
 st.title("📤 Upload Course Materials")
-st.write(
-    """
+st.write("""
     Upload your course materials here to provide context for the bot's responses.
     Supported file types:
-    - PDF files (will be converted to text)
+    - PDF files
     - Text files (.txt)
     - Markdown files (.md)
     - CSV files (for structured data)
-    """
-)
+    """)
 
 # File uploader
 uploaded_file = st.file_uploader(
     "Choose files to upload",
     type=["txt", "pdf", "csv", "md"],
-    help="Upload your course materials here. PDFs will be automatically converted to text for better processing.",
+    help="Upload your course materials here.",
     accept_multiple_files=False,
 )
 
@@ -224,8 +187,6 @@ if uploaded_file is not None:
 if st.session_state["files"]:
     st.write("### Uploaded Files")
 
-    # Create a table of files
-    files_data = []
     for file in st.session_state["files"]:
         col1, col2, col3, col4 = st.columns([3, 1, 2, 1])
         with col1:

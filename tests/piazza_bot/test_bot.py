@@ -2,20 +2,22 @@
 Tests for src/piazza_bot/bot.py (PiazzaBot).
 
 PiazzaBot is constructed by injecting a `network` object directly (the
-constructor never performs a real Piazza login), so a MagicMock() stands in
-for the network in every test below. `create_bot` (which does perform a real
-login) is intentionally not exercised.
+constructor never performs a real Piazza login). The mock below has the shape
+of the real `piazza_api` Network, so calling a method it does not have fails.
+Drafting and posting against an HTTP stand-in are in test_replies.py.
 """
 
 import time
 from pathlib import Path
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock
 
 import pandas as pd
 import piazza_api
 import pytest
+from piazza_api.network import Network
 
 from src.piazza_bot.bot import DATA_DIR, PiazzaBot
+from src.piazza_bot.drafts import DraftQueue
 from src.piazza_bot.responses import Answer, Followup
 
 # ---------------------------------------------------------------------------
@@ -25,15 +27,18 @@ from src.piazza_bot.responses import Answer, Followup
 
 @pytest.fixture
 def network():
-    """A MagicMock network with a sane default user profile."""
-    net = MagicMock()
-    net.get_user_profile.return_value = {"user_id": "instructor_1"}
-    return net
+    """A mock limited to the methods of the real Network."""
+    return MagicMock(spec=Network)
 
 
 @pytest.fixture
-def bot(network):
-    return PiazzaBot(network)
+def queue(tmp_path):
+    return DraftQueue(tmp_path / "drafts.db")
+
+
+@pytest.fixture
+def bot(network, queue):
+    return PiazzaBot(network, {"user_id": "instructor_1"}, "course_1", queue)
 
 
 @pytest.fixture(autouse=True)
@@ -69,10 +74,8 @@ def make_post(
 
 
 class TestInit:
-    def test_stores_network_and_profile(self, network):
-        bot = PiazzaBot(network)
+    def test_stores_network_and_profile(self, bot, network):
         assert bot.network is network
-        network.get_user_profile.assert_called_once_with()
         assert bot.user_profile == {"user_id": "instructor_1"}
 
     def test_starts_with_no_handlers(self, bot):
@@ -96,20 +99,26 @@ class TestInit:
 
 class TestGetPosts:
     def test_stops_when_no_more_posts(self, bot, network):
-        network.iter_all_posts.side_effect = [["post1", "post2"], []]
+        # Piazza hands out the same newest posts every time.
+        posts = [{"nr": 1}, {"nr": 2}]
+        network.iter_all_posts.side_effect = lambda limit: iter(posts)
 
         result = bot.get_posts(time_limit=3600)
 
-        assert result == ["post1", "post2"]
+        assert result == posts
         assert network.iter_all_posts.call_count == 2
         network.iter_all_posts.assert_called_with(limit=PiazzaBot.POST_LOOKBACK_LIMIT)
 
     def test_accumulates_multiple_batches(self, bot, network):
-        network.iter_all_posts.side_effect = [["a"], ["b", "c"], []]
+        network.iter_all_posts.side_effect = [
+            [{"nr": 1}],
+            [{"nr": 2}, {"nr": 3}],
+            [],
+        ]
 
         result = bot.get_posts(time_limit=3600)
 
-        assert result == ["a", "b", "c"]
+        assert [p["nr"] for p in result] == [1, 2, 3]
 
     def test_stops_when_time_limit_already_elapsed(self, bot, network, monkeypatch):
         # First call to time.time() sets start_time, second call (top of loop)
@@ -157,11 +166,11 @@ class TestGetPosts:
         # (A successful, non-empty batch also incurs the fixed 2s pacing
         # sleep at the bottom of the loop, so the middle entry is 2, not a
         # backoff value.)
-        network.iter_all_posts.side_effect = [exc, ["post"], exc, []]
+        network.iter_all_posts.side_effect = [exc, [{"nr": 1}], exc, []]
 
         result = bot.get_posts(time_limit=3600)
 
-        assert result == ["post"]
+        assert result == [{"nr": 1}]
         assert sleeps == [4, 2, 4]
 
     def test_breaks_when_backoff_exceeds_time_limit(self, bot, network, monkeypatch):
@@ -210,6 +219,14 @@ class TestGetUserInfo:
         assert result is None
         network.get_users.assert_not_called()
 
+    def test_signed_post_uses_uid(self, bot, network):
+        network.get_users.return_value = [{"name": "Alice"}]
+        post = make_post()
+        post["history"][0] = {"content": "hi", "uid": "uid-9"}
+
+        assert bot.get_user_info(post)["username"] == "Alice"
+        network.get_users.assert_called_once_with(["uid-9"])
+
     def test_falls_back_to_anonymous_when_no_user_info(self, bot, network):
         network.get_users.return_value = []
         post = make_post(uid_a="uid-2")
@@ -230,8 +247,6 @@ class TestAlreadyAnswered:
         assert bot.already_answered(post) is False
 
     def test_matches_instructor_uid_returns_true(self, bot, network):
-        network.get_user_profile.return_value = {"user_id": "instructor_1"}
-        bot = PiazzaBot(network)
         post = make_post(children=[{"uid": "someone_else"}, {"uid": "instructor_1"}])
 
         assert bot.already_answered(post) is True
@@ -251,8 +266,6 @@ class TestShouldSkipPost:
         assert bot.should_skip_post(post) is True
 
     def test_skips_already_answered_posts(self, bot, network):
-        network.get_user_profile.return_value = {"user_id": "instructor_1"}
-        bot = PiazzaBot(network)
         post = make_post(children=[{"uid": "instructor_1"}])
         assert bot.should_skip_post(post) is True
 
@@ -262,133 +275,106 @@ class TestShouldSkipPost:
 
 
 # ---------------------------------------------------------------------------
-# post_answer / post_followup / post_response
+# post_approved: which Piazza call a draft becomes
 # ---------------------------------------------------------------------------
 
 
-class TestPostResponse:
-    def test_post_answer_calls_network(self, bot, network):
-        fake_post = MagicMock()
-        network.get_post.return_value = fake_post
+class TestPostApproved:
+    @pytest.fixture(autouse=True)
+    def posting_on(self, monkeypatch):
+        monkeypatch.setenv("PIAZZA_POST_ENABLED", "true")
 
-        bot.post_answer(99, "the answer")
+    def _approve(self, queue, kind, text):
+        queue.add("course_1", 99, "q", text, [], kind=kind)
+        (draft,) = queue.list("pending")
+        queue.approve(draft.id, text)
+
+    def test_answer_goes_in_the_instructor_answer(self, bot, network, queue):
+        network.get_post.return_value = {"id": "cid", "nr": 99, "children": []}
+        self._approve(queue, "answer", "the answer")
+
+        bot.post_approved()
 
         network.get_post.assert_called_once_with(99)
-        fake_post.create_instructor_answer.assert_called_once_with(
-            "the answer", revision=0
+        network.create_instructor_answer.assert_called_once_with(
+            network.get_post.return_value, "<p>the answer</p>", revision=0
         )
+        network.create_followup.assert_not_called()
 
-    def test_post_followup_calls_network(self, bot, network):
-        fake_post = MagicMock()
-        network.get_post.return_value = fake_post
+    def test_followup_goes_in_the_discussion(self, bot, network, queue):
+        network.get_post.return_value = {"id": "cid", "nr": 99, "children": []}
+        self._approve(queue, "followup", "the followup")
 
-        bot.post_followup(99, "the followup")
+        bot.post_approved()
 
-        network.get_post.assert_called_once_with(99)
-        fake_post.create_followup.assert_called_once_with("the followup")
-
-    def test_dispatches_answer(self, bot, network):
-        fake_post = MagicMock()
-        network.get_post.return_value = fake_post
-
-        bot.post_response(5, Answer("a"))
-
-        fake_post.create_instructor_answer.assert_called_once_with("a", revision=0)
-        fake_post.create_followup.assert_not_called()
-
-    def test_dispatches_followup(self, bot, network):
-        fake_post = MagicMock()
-        network.get_post.return_value = fake_post
-
-        bot.post_response(5, Followup("f"))
-
-        fake_post.create_followup.assert_called_once_with("f")
-        fake_post.create_instructor_answer.assert_not_called()
-
-    def test_unrecognized_type_is_a_noop(self, bot, network):
-        # A plain string is neither Answer nor Followup -> nothing should
-        # happen, and it must not raise.
-        bot.post_response(5, "just a string")
-
-        network.get_post.assert_not_called()
+        network.create_followup.assert_called_once_with(
+            network.get_post.return_value, "<p>the followup</p>"
+        )
+        network.create_instructor_answer.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
-# respond_to_post
+# draft_reply: what the handlers return ends up in the queue, not on Piazza
 # ---------------------------------------------------------------------------
 
 
-class TestRespondToPost:
-    def _post(self, network, nr=1, uid_a="student_1"):
-        network.get_users.return_value = [{"name": "Bob"}]
-        return make_post(nr=nr, uid_a=uid_a)
+class TestDraftReply:
+    @pytest.fixture(autouse=True)
+    def nothing_reaches_piazza(self, network, monkeypatch):
+        monkeypatch.setenv("PIAZZA_POST_ENABLED", "true")
+        yield
+        assert network.method_calls == []
 
-    def test_none_responses_are_filtered_out(self, bot, network):
-        post = self._post(network)
+    def test_none_responses_queue_nothing(self, bot, queue):
         handler = MagicMock(return_value=None)
         bot.register_post_handler(handler)
-        fake_post_obj = MagicMock()
-        network.get_post.return_value = fake_post_obj
 
-        bot.respond_to_post(post)
+        assert not bot.draft_reply(make_post())
 
         handler.assert_called_once()
-        fake_post_obj.create_instructor_answer.assert_not_called()
-        fake_post_obj.create_followup.assert_not_called()
+        assert queue.list("pending") == []
 
-    def test_plain_return_value_is_wrapped_in_followup(self, bot, network):
-        post = self._post(network)
+    def test_plain_return_value_is_a_followup(self, bot, queue):
         bot.register_post_handler(lambda info: "plain text reply")
-        fake_post_obj = MagicMock()
-        network.get_post.return_value = fake_post_obj
 
-        bot.respond_to_post(post)
+        bot.draft_reply(make_post())
 
-        fake_post_obj.create_followup.assert_called_once_with("plain text reply")
-        fake_post_obj.create_instructor_answer.assert_not_called()
+        (draft,) = queue.list("pending")
+        assert (draft.kind, draft.reply) == ("followup", "plain text reply")
 
-    def test_single_answer_is_posted_directly(self, bot, network):
-        post = self._post(network)
-        bot.register_post_handler(lambda info: Answer("the answer"))
-        fake_post_obj = MagicMock()
-        network.get_post.return_value = fake_post_obj
+    def test_single_answer(self, bot, queue):
+        bot.register_post_handler(lambda info: Answer("the answer", ["a.md"]))
 
-        bot.respond_to_post(post)
+        bot.draft_reply(make_post(nr=7))
 
-        fake_post_obj.create_instructor_answer.assert_called_once_with(
-            "the answer", revision=0
+        (draft,) = queue.list("pending")
+        assert (draft.post_id, draft.kind, draft.reply, draft.sources) == (
+            7,
+            "answer",
+            "the answer",
+            ["a.md"],
         )
 
-    def test_multiple_answers_are_joined_with_separator(self, bot, network):
-        post = self._post(network)
+    def test_multiple_answers_are_joined_with_separator(self, bot, queue):
         bot.register_post_handler(lambda info: Answer("first"))
         bot.register_post_handler(lambda info: Answer("second"))
-        fake_post_obj = MagicMock()
-        network.get_post.return_value = fake_post_obj
 
-        bot.respond_to_post(post)
+        bot.draft_reply(make_post())
 
-        fake_post_obj.create_instructor_answer.assert_called_once_with(
-            "first<p></p><p>---</p><p></p>second", revision=0
-        )
+        assert queue.list("pending")[0].reply == "first\n\n---\n\nsecond"
 
-    def test_multiple_followups_are_each_posted_separately(self, bot, network):
-        post = self._post(network)
+    def test_multiple_followups_make_one_draft(self, bot, queue):
         bot.register_post_handler(lambda info: Followup("f1"))
         bot.register_post_handler(lambda info: Followup("f2"))
-        fake_post_obj = MagicMock()
-        network.get_post.return_value = fake_post_obj
 
-        bot.respond_to_post(post)
+        bot.draft_reply(make_post())
 
-        assert fake_post_obj.create_followup.call_args_list == [call("f1"), call("f2")]
+        (draft,) = queue.list("pending")
+        assert (draft.kind, draft.reply) == ("followup", "f1\n\n---\n\nf2")
 
-    def test_no_handlers_posts_nothing(self, bot, network):
-        post = self._post(network)
-
-        bot.respond_to_post(post)
-
-        network.get_post.assert_not_called()
+    def test_no_handlers_queue_nothing(self, bot, queue):
+        assert not bot.draft_reply(make_post())
+        assert queue.list("pending") == []
 
 
 # ---------------------------------------------------------------------------
@@ -420,14 +406,12 @@ class TestRegisterPostHandler:
 
 
 # ---------------------------------------------------------------------------
-# process_all_posts / process_new_posts
+# export_posts
 # ---------------------------------------------------------------------------
 
 
-class TestProcessPosts:
-    def test_process_all_posts_builds_dataframe_and_writes_csv(
-        self, bot, network, monkeypatch
-    ):
+class TestExportPosts:
+    def test_builds_dataframe_and_writes_csv(self, bot, network, monkeypatch):
         written = {}
 
         def fake_to_csv(self, path, *args, **kwargs):
@@ -441,49 +425,34 @@ class TestProcessPosts:
         network.iter_all_posts.side_effect = [[skip_post, good_post], []]
         network.get_users.return_value = [{"name": "Carol"}]
 
-        bot.process_all_posts()
+        bot.export_posts()
 
         assert Path(written["path"]) == DATA_DIR / "posts.csv"
         assert list(written["frame"]["post_id"]) == [2]
         assert list(written["frame"]["username"]) == ["Carol"]
         assert list(bot.df["post_id"]) == [2]
 
-    def test_process_new_posts_uses_short_time_limit_and_writes_csv(
+    def test_no_open_questions_still_writes_the_columns(
         self, bot, network, monkeypatch
     ):
         written = {}
-
-        def fake_to_csv(self, path, *args, **kwargs):
-            written["path"] = path
-            written["frame"] = self.copy()
-
-        monkeypatch.setattr(pd.DataFrame, "to_csv", fake_to_csv)
-
-        get_posts_calls = []
-        original_get_posts = bot.get_posts
-
-        def spy_get_posts(time_limit=3600):
-            get_posts_calls.append(time_limit)
-            return original_get_posts(time_limit=time_limit)
-
-        monkeypatch.setattr(bot, "get_posts", spy_get_posts)
+        monkeypatch.setattr(
+            pd.DataFrame, "to_csv", lambda self, path: written.update(frame=self)
+        )
         network.iter_all_posts.side_effect = [[]]
 
-        bot.process_new_posts()
+        bot.export_posts()
 
-        assert get_posts_calls == [300]
-        assert Path(written["path"]) == DATA_DIR / "posts.csv"
         assert list(written["frame"].columns) == list(bot.df.columns)
+        assert "username" in bot.df.columns
 
-    def test_process_all_posts_skips_posts_with_missing_user_info(
-        self, bot, network, monkeypatch
-    ):
+    def test_skips_posts_with_missing_user_info(self, bot, network, monkeypatch):
         monkeypatch.setattr(pd.DataFrame, "to_csv", lambda self, *a, **k: None)
 
         post_without_uid = make_post(nr=3)
         del post_without_uid["history"][0]["uid_a"]
         network.iter_all_posts.side_effect = [[post_without_uid], []]
 
-        bot.process_all_posts()
+        bot.export_posts()
 
         assert len(bot.df) == 0

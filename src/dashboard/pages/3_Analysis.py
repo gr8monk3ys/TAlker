@@ -6,6 +6,9 @@ import plotly.express as px
 import streamlit as st
 from wordcloud import WordCloud
 
+from src.dashboard.ui import require_login
+from src.paths import DATA_DIR
+
 st.set_page_config(
     page_title="Analysis",
     page_icon="📊",
@@ -13,8 +16,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-
-DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "..", "data")
+require_login()
 
 
 def load_posts():
@@ -54,7 +56,7 @@ def analyze_post_activity(df):
             title="Posts per Day",
             labels={"count": "Number of Posts", "date": "Date"},
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig)
 
     # Posts by hour of day
     with col2:
@@ -68,7 +70,7 @@ def analyze_post_activity(df):
             title="Posts by Hour of Day",
             labels={"count": "Number of Posts", "hour": "Hour"},
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig)
 
 
 def analyze_user_engagement(df):
@@ -87,7 +89,7 @@ def analyze_user_engagement(df):
             title="Top 10 Contributors",
             labels={"value": "Number of Posts", "index": "Username"},
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig)
 
     # Post status distribution
     with col2:
@@ -97,7 +99,7 @@ def analyze_user_engagement(df):
             names=status_dist.index,
             title="Post Status Distribution",
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig)
 
 
 def analyze_content(df):
@@ -155,7 +157,7 @@ def analyze_response_patterns(df):
             title="Response Time Distribution",
             labels={"response_time": "Response Time (hours)"},
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig)
 
 
 def main():

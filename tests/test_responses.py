@@ -1,7 +1,7 @@
 """
 Tests for piazza_bot response types (Answer, Followup).
 
-These lightweight value types are used by ``bot.respond_to_post`` to decide
+These lightweight value types are used by ``bot.draft_reply`` to decide
 whether a handler result should be posted as an answer or a followup, and to
 format the text that gets published back to Piazza. They had no coverage.
 """
@@ -30,7 +30,7 @@ class TestAnswer:
         assert answer.get_formatted_text() == "Answer: "
 
     def test_text_is_used_for_joining(self):
-        # bot.respond_to_post joins answers via ``answer.text``.
+        # bot.draft_reply joins answers via ``answer.text``.
         answers = [Answer("First."), Answer("Second.")]
         joined = "<p></p><p>---</p><p></p>".join(a.text for a in answers)
         assert joined == "First.<p></p><p>---</p><p></p>Second."
@@ -52,7 +52,7 @@ class TestFollowup:
         assert followup.get_formatted_text() == "Followup: Please rephrase."
 
     def test_wrapping_raw_string_in_followup(self):
-        # bot.respond_to_post wraps non-Answer/Followup handler results in a
+        # bot.draft_reply wraps non-Answer/Followup handler results in a
         # Followup, then posts ``followup.text``.
         raw = "I am not sure, escalating to staff."
         followup = Followup(raw)
@@ -62,7 +62,7 @@ class TestFollowup:
 class TestResponseTypeDiscrimination:
     """Answer and Followup must be distinguishable via isinstance.
 
-    bot.respond_to_post routes handler results by ``isinstance`` checks, so the
+    bot.draft_reply routes handler results by ``isinstance`` checks, so the
     two types must not be interchangeable.
     """
 

@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 import pytest
 
+from src.piazza_bot.drafts import DraftQueue
 from src.piazza_bot.profile import Profile
 
 ENV = {
@@ -196,26 +197,17 @@ class TestGetPosts:
 
 
 # ---------------------------------------------------------------------------
-# process_post
+# bot
 # ---------------------------------------------------------------------------
 
 
-class TestProcessPost:
-    def test_posts_response_via_network(self, profile):
-        profile.process_post({"id": 42})
+class TestBot:
+    def test_bot_uses_this_login_and_course(self, profile, tmp_path):
+        queue = DraftQueue(tmp_path / "drafts.db")
 
-        profile.network.create_followup.assert_called_once_with(
-            42, "This is a test response."
-        )
+        bot = profile.bot(queue)
 
-    def test_missing_id_raises_key_error(self, profile):
-        with pytest.raises(KeyError):
-            profile.process_post({"not_id": 1})
-
-        profile.network.create_followup.assert_not_called()
-
-    def test_propagates_network_error(self, profile):
-        profile.network.create_followup.side_effect = ConnectionError("dropped")
-
-        with pytest.raises(ConnectionError, match="dropped"):
-            profile.process_post({"id": 7})
+        assert bot.network is profile.network
+        assert bot.user_profile is profile.p.get_user_profile.return_value
+        assert bot.course_id == ENV["PIAZZA_COURSE_ID"]
+        assert bot.queue is queue

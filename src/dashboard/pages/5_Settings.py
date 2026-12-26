@@ -114,9 +114,11 @@ with col1:
     selected_model = st.selectbox(
         "Model",
         list(model_options.keys()),
-        index=list(model_options.keys()).index(current_model)
-        if current_model in model_options
-        else 0,
+        index=(
+            list(model_options.keys()).index(current_model)
+            if current_model in model_options
+            else 0
+        ),
         help="Select the LLM model to use",
     )
 
@@ -202,9 +204,11 @@ with col1:
     selected_embed = st.selectbox(
         "Embedding Model",
         list(embed_model_options.keys()),
-        index=list(embed_model_options.keys()).index(current_embed)
-        if current_embed in embed_model_options
-        else 0,
+        index=(
+            list(embed_model_options.keys()).index(current_embed)
+            if current_embed in embed_model_options
+            else 0
+        ),
         help="Select the embedding model. Changing this will rebuild the vector index.",
     )
 

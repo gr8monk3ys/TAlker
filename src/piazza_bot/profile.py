@@ -1,10 +1,12 @@
 import logging
 import os
-from typing import Any
 
 import pandas as pd
 from dotenv import load_dotenv
 from piazza_api import Piazza
+
+from .bot import PiazzaBot
+from .drafts import DraftQueue
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -84,39 +86,6 @@ class Profile:
             logger.error(f"Error fetching posts: {str(e)}")
             raise
 
-    def process_post(self, post_data: dict[str, Any]) -> None:
-        """
-        Process a post and generate a response.
-
-        Args:
-            post_data (Dict[str, Any]): Post data containing id and other information
-        """
-        try:
-            # Get the post ID
-            post_id = post_data["id"]
-
-            # Generate response using LLM (to be implemented)
-            response = "This is a test response."
-
-            # Post the response
-            self.network.create_followup(post_id, response)
-            logger.info(f"Posted response to post {post_id}")
-
-        except Exception as e:
-            logger.error(f"Error processing post {post_data.get('id')}: {str(e)}")
-            raise
-
-    def main(self) -> None:
-        """Main execution loop."""
-        processed_posts = set()
-        while True:
-            new_posts = self.get_posts(time_limit=300)
-            for post in new_posts.itertuples():
-                if post.id not in processed_posts:
-                    self.process_post(post._asdict())
-                    processed_posts.add(post.id)
-
-
-if __name__ == "__main__":
-    profile = Profile()
-    profile.main()
+    def bot(self, queue: DraftQueue) -> PiazzaBot:
+        """A bot for this course that drafts into ``queue``."""
+        return PiazzaBot(self.network, self.p.get_user_profile(), self.course_id, queue)

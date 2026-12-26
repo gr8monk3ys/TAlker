@@ -182,7 +182,7 @@ class RetrievalResult:
 
     content: str
     source: str
-    page: int | None
+    page: int | None  # As printed in a PDF viewer, from 1
     relevance_score: float | None  # None when only the keyword search found it
     chunk_id: str
 
@@ -226,6 +226,11 @@ def fuse_rankings(
 def says_not_found(answer: str) -> bool:
     """Whether the model gave the "not in the material" reply."""
     return NOT_FOUND.rstrip(".").lower() in answer.replace("’", "'").lower()
+
+
+def _page_number(doc: Document) -> int | None:
+    page = doc.metadata.get("page")  # PyPDFLoader counts from 0
+    return None if page is None else page + 1
 
 
 class PipelineRetriever(BaseRetriever):
@@ -638,7 +643,7 @@ Alternative questions:"""
                 RetrievalResult(
                     content=doc.page_content,
                     source=doc.metadata.get("source_file", "Unknown"),
-                    page=doc.metadata.get("page"),
+                    page=_page_number(doc),
                     relevance_score=doc.metadata.get("relevance_score"),
                     chunk_id=doc.metadata.get("chunk_id", "unknown"),
                 )

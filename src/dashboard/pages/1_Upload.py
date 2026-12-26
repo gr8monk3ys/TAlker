@@ -188,16 +188,14 @@ initialize_files_list()
 
 # Main UI
 st.title("📤 Upload Course Materials")
-st.write(
-    """
+st.write("""
     Upload your course materials here to provide context for the bot's responses.
     Supported file types:
     - PDF files (will be converted to text)
     - Text files (.txt)
     - Markdown files (.md)
     - CSV files (for structured data)
-    """
-)
+    """)
 
 # File uploader
 uploaded_file = st.file_uploader(

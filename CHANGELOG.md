@@ -5,6 +5,18 @@ All notable changes to TAlker will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1](https://github.com/gr8monk3ys/TAlker/compare/v1.0.0...v1.0.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* working course Q&A, Piazza replies with approval, and measured retrieval ([#1](https://github.com/gr8monk3ys/TAlker/issues/1)) ([2724b8c](https://github.com/gr8monk3ys/TAlker/commit/2724b8cccd2806ee6067d69d9fd0325e36773ae1))
+
+
+### Documentation
+
+* rewrite the README ([#2](https://github.com/gr8monk3ys/TAlker/issues/2)) ([fbf8f8c](https://github.com/gr8monk3ys/TAlker/commit/fbf8f8c85e44405bc7041fb255a3b59e6b453a17))
+
 ## 1.0.0 (2026-08-19)
 
 
